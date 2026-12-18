@@ -1,0 +1,7 @@
+.arca-tutela-vault/
+vault-data/
+*.age
+*.enc
+*.vault
+.env*
+node_modules/

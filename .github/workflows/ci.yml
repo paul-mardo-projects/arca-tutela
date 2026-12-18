@@ -1,0 +1,40 @@
+name: Arca Tutela CI
+
+on:
+  push:
+    branches: [main, dev-a]
+  pull_request:
+    branches: [main, dev-a]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arca-tutela-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Zero-Dep Node 24 Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Static Invariants & Zero-Dep Gate
+        run: npm run check
+
+      - name: Full Automated Test Suite
+        run: npm test
+
+      - name: Whitespace Hygiene Check
+        run: git diff --check

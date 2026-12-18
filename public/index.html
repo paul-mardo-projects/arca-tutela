@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arca Tutela — Rodzinny Sejf</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/pwa/icon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="top no-print">
+    <div class="frame top-inner">
+      <a class="brand" href="/">Arca Tutela | Rodzinny Sejf</a>
+      <nav class="mode-bar" aria-label="Główne tryby pracy">
+        <button id="btn-mode-prepare" type="button" class="secondary">Moje sprawy</button>
+        <button id="btn-mode-crisis" type="button" class="danger">Coś się stało</button>
+        <button id="btn-demo" type="button" class="secondary">Zobacz przykład</button>
+        <button id="btn-lock" type="button" class="secondary hidden">Zamknij sejf</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="frame">
+    <section id="status-banner" class="alert info no-print" aria-live="polite">
+      Wszystko zostaje wyłącznie na Twoim komputerze. Nie zapisujemy haseł do banku ani kodów PIN.
+    </section>
+
+    <section id="auth-panel" class="panel no-print">
+      <h1>Uporządkuj polisy i ważne sprawy swojej rodziny</h1>
+      <p class="lead">Zbierz w jednym bezpiecznym miejscu polisy, oszczędności, ważne dokumenty i proste instrukcje dla bliskich na trudny czas.</p>
+
+      <div class="hero-demo">
+        <div>
+          <strong>Chcesz najpierw tylko zobaczyć, jak to działa?</strong>
+          <p class="small-hint">Otwórz gotowy przykład z wypełnionymi polisami i podpowiedziami — bez podawania swoich danych.</p>
+        </div>
+        <button id="btn-demo-hero" type="button" class="secondary">Otwórz przykładowy sejf</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Załóż nowy sejf</h2>
+          <p class="small-hint">Użyjesz go po raz pierwszy na tym komputerze. Dostaniesz też zapasowy klucz odzyskiwania do wydruku.</p>
+          <label>Wymyśl hasło (min. 12 znaków, np. trzy wybrane słowa)
+            <input id="init-pass" type="password" autocomplete="new-password" placeholder="Co najmniej 12 znaków">
+          </label>
+          <div class="actions-row">
+            <button id="btn-init" type="button">Utwórz swój sejf</button>
+          </div>
+          <div id="recovery-output" class="alert warn hidden"></div>
+        </div>
+
+        <div class="panel">
+          <h2>Otwórz swój sejf</h2>
+          <label>Hasło sejfu
+            <input id="unlock-pass" type="password" autocomplete="current-password" placeholder="Wpisz hasło do sejfu">
+          </label>
+          <label class="inline-check">
+            <input id="unlock-b9" type="checkbox">
+            <span>Pokaż też dane medyczne (np. grupa krwi, karta do portfela)</span>
+          </label>
+          <details class="tech-details">
+            <summary>Nie pamiętasz hasła? Otwórz kluczem zapasowym</summary>
+            <label style="margin-top:.6rem;">Klucz zapasowy (64 znaki)
+              <input id="unlock-recovery" type="text" placeholder="Wklej zapisany klucz odzyskiwania">
+            </label>
+          </details>
+          <div class="actions-row">
+            <button id="btn-unlock" type="button">Otwórz sejf</button>
+          </div>
+        </div>
+      </div>
+
+      <details class="tech-details">
+        <summary>Jak chronimy Twoje dane? (szczegóły techniczne)</summary>
+        <p class="small-hint">Sejf działa lokalnie pod adresem 127.0.0.1 i trzyma zaszyfrowane dane poza folderem kodu źródłowego. Szyfrowanie używa Argon2id i AES-256-GCM oraz eksportu archiwalnego w otwartym formacie age v1.</p>
+      </details>
+    </section>
+
+    <section id="prepare-view" class="hidden">
+      <div class="session-strip no-print">
+        <div class="session-badges">
+          <span class="badge ok" id="vault-mode-badge">PRZYKŁAD</span>
+          <span class="badge muted" id="vault-rev-badge">Wersja zapisu: 1</span>
+        </div>
+      </div>
+
+      <nav class="subnav no-print" aria-label="Sekcje sejfu">
+        <button id="tab-btn-policies" type="button" class="active-subtab" data-tab="policies">
+          <span>Polisy</span>
+          <span class="pill-count" id="count-tab-policies">0</span>
+        </button>
+        <button id="tab-btn-loans" type="button" data-tab="loans">
+          <span>Pożyczki i kredyty</span>
+          <span class="pill-count" id="count-tab-loans">0</span>
+        </button>
+        <button id="tab-btn-other" type="button" data-tab="other">
+          <span>Dom, majątek i konta</span>
+          <span class="pill-count" id="count-tab-other">0</span>
+        </button>
+        <button id="tab-btn-alerts" type="button" data-tab="alerts">
+          <span>Na co uważać</span>
+          <span class="pill-count" id="count-tab-alerts">0</span>
+        </button>
+        <button id="tab-btn-calculator" type="button" data-tab="calculator">
+          <span>Ile potrzebuje rodzina</span>
+        </button>
+        <button id="tab-btn-backup" type="button" data-tab="backup">
+          <span>Druk i kopia zapasowa</span>
+        </button>
+      </nav>
+
+      <!-- ZAKŁADKA 1: POLISY (9 KATEGORII + LOKALNY OCR PDF BEZ TOKENÓW AI) -->
+      <div id="tab-policies" class="tab-panel no-print">
+        <dl class="summary" id="vault-summary-tiles"></dl>
+
+        <div class="block-grid-2">
+          <section class="section-block">
+            <div class="section-block-head">
+              <h3>Wczytaj polisę z PDF ubezpieczyciela</h3>
+              <span class="badge ok">0 tokenów AI (lokalny OCR)</span>
+            </div>
+            <p class="small-hint">Plik przetwarzany jest lokalnie wyłącznie w Twojej przeglądarce i na tym komputerze. Formularz polisy uzupełni się sam, a PDF zapisze się w zaszyfrowanym sejfie do późniejszego pobrania.</p>
+            <div class="upload-dropzone">
+              <label>Wybierz plik PDF, PNG lub JPG z polisy (maks. 10 MiB)
+                <input id="ocr-pdf-file" type="file" accept=".pdf,application/pdf,image/png,image/jpeg">
+              </label>
+              <div class="actions-row">
+                <button id="btn-run-ocr" type="button">Odczytaj PDF lokalnym OCR (0 AI) i wypełnij</button>
+              </div>
+            </div>
+            <div id="ocr-feedback" class="ocr-result-box hidden"></div>
+          </section>
+
+          <section class="section-block">
+            <div class="section-block-head">
+              <h3>Dodaj polisę ręcznie</h3>
+              <span class="badge">9 kategorii, 25 produktów</span>
+            </div>
+            <p class="small-hint">Pełna lista 9 kategorii ubezpieczeń (terminowe, grupy otwarte, osobowe, podróżne, mieszkaniowe, komunikacyjne, OC, zwierzęta, MŚP) i 25 produktów. Po otwarciu możesz też przypisać wiele ryzyk w jednej polisie.</p>
+            <div class="actions-row">
+              <button id="btn-toggle-new-policy" type="button">+ Nowa polisa (życie, zdrowie, dom, firma)</button>
+              <button id="btn-toggle-new-vehicle-policy" type="button" class="secondary">+ Nowa polisa pojazdu (OC / AC)</button>
+            </div>
+          </section>
+        </div>
+
+        <section id="new-policy-panel" class="panel hidden">
+          <h3>Nowa polisa (sprawdź dane przed zapisem)</h3>
+          <div id="attached-pdf-info" class="alert info hidden"></div>
+          <form id="policy-form">
+            <div class="form-grid">
+              <label>Kategoria produktu
+                <select id="pol-kategoria" required></select>
+              </label>
+              <label>Rodzaj ubezpieczenia (produkt)
+                <select id="pol-type" required></select>
+              </label>
+              <label>Jak została kupiona
+                <select id="pol-forma">
+                  <option value="indywidualna">Indywidualna (kupiona prywatnie)</option>
+                  <option value="grupowa-pracodawca">Grupowa w pracy</option>
+                  <option value="grupowa-otwarta">Grupa otwarta</option>
+                  <option value="grupowa-bank">Do kredytu w banku (z cesją)</option>
+                </select>
+              </label>
+              <label>Nazwa towarzystwa
+                <input id="pol-tu" type="text" required placeholder="np. PZU, Warta, Nationale-Nederlanden">
+              </label>
+              <label>Numer polisy (opcjonalnie)
+                <input id="pol-nr" type="text" placeholder="np. POL-12345">
+              </label>
+              <label>Data zawarcia / wersji warunków (OWU)
+                <input id="pol-date" type="date" value="2026-01-15">
+              </label>
+              <label>Początek ochrony (opcjonalnie)
+                <input id="pol-start" type="date">
+              </label>
+              <label>Koniec ochrony (opcjonalnie)
+                <input id="pol-end" type="date">
+              </label>
+              <label>Składka w zł (opcjonalnie)
+                <input id="pol-premium" type="number" min="0" step="0.01" placeholder="np. 185">
+              </label>
+            </div>
+
+            <div id="bank-cession-box" class="alert warn hidden">
+              <strong>Podział pieniędzy z polisy do kredytu</strong>
+              <p class="small-hint">Wpisz, jaka część w razie śmierci idzie do banku na spłatę kredytu, a jaka zostaje dla rodziny.</p>
+              <div class="form-grid">
+                <label>Część na spłatę kredytu (PLN)
+                  <input id="pol-cesja-bank" type="number" min="0" value="0">
+                </label>
+                <label>Część dla rodziny (PLN)
+                  <input id="pol-cesja-family" type="number" min="0" value="0">
+                </label>
+              </div>
+            </div>
+
+            <div id="vehicle-policy-box" class="alert info hidden">
+              <strong>Dane pojazdu objętego polisą</strong>
+              <p class="small-hint">Wpisz markę, rejestrację i datę końca OC — przypomnimy na czas o przedłużeniu lub wypowiedzeniu.</p>
+              <div class="form-grid">
+                <label>Marka i model pojazdu
+                  <input id="pol-veh-model" type="text" placeholder="np. Toyota Corolla 1.8">
+                </label>
+                <label>Numer rejestracyjny
+                  <input id="pol-veh-plate" type="text" placeholder="np. WA 12345">
+                </label>
+                <label>Rok produkcji
+                  <input id="pol-veh-year" type="number" min="1900" max="2100" placeholder="np. 2022">
+                </label>
+                <label>Numer VIN (opcjonalnie)
+                  <input id="pol-veh-vin" type="text" maxlength="32" placeholder="17 znaków VIN">
+                </label>
+                <label>Koniec polisy OC
+                  <input id="pol-veh-oc-end" type="date">
+                </label>
+                <label>Data badania technicznego
+                  <input id="pol-veh-insp" type="date">
+                </label>
+                <label>Leasing lub bank z cesją (opcjonalnie)
+                  <input id="pol-veh-leasing" type="text" placeholder="np. Leasing Demo S.A.">
+                </label>
+              </div>
+            </div>
+
+            <h3>Co obejmuje ta polisa? (wybierz i wpisz kwoty)</h3>
+            <p class="small-hint">Kliknij przyciski poniżej, żeby dodać wybrane ryzyka do tej polisy:</p>
+            <div id="new-policy-quick-risks" class="quick-risk-bar"></div>
+            <div id="new-policy-risks-list"></div>
+            <div class="actions-row">
+              <button id="btn-add-draft-risk" type="button" class="secondary">+ Dodaj kolejny wiersz ryzyka</button>
+              <button type="submit">Zapisz polisę</button>
+              <button id="btn-cancel-new-policy" type="button" class="secondary">Anuluj</button>
+            </div>
+          </form>
+        </section>
+
+        <div id="policies-list"></div>
+      </div>
+
+      <!-- ZAKŁADKA 2: POŻYCZKI I KREDYTY (WPISYWANIE RĘCZNE — BEZ OCR PDF) -->
+      <div id="tab-loans" class="tab-panel hidden no-print">
+        <div class="section-header">
+          <div>
+            <h2>Pożyczki i kredyty (do spłaty i udzielone innym)</h2>
+            <p class="small-hint">Wpisujesz tu wszystkie dane ręcznie (bez skanowania PDF), aby rodzina od razu widziała rzeczywiste obciążenia oraz pieniądze do odzyskania.</p>
+          </div>
+          <span class="manual-note-badge">Wpisywanie ręczne — bez skanowania PDF</span>
+        </div>
+
+        <dl class="summary" id="loans-summary-tiles"></dl>
+
+        <div class="block-grid-2">
+          <section class="section-block">
+            <div class="section-block-head">
+              <h3>Dodaj kredyt lub pożyczkę do spłaty</h3>
+              <span class="badge warn">Zobowiązanie</span>
+            </div>
+            <form id="loan-debt-form">
+              <div class="form-grid">
+                <label>Rodzaj zobowiązania
+                  <select id="debt-typ">
+                    <option value="pozyczka-gotowkowa">Pożyczka gotówkowa / ratalna</option>
+                    <option value="kredyt-hipoteczny">Kredyt hipoteczny</option>
+                    <option value="leasing">Leasing pojazdu lub sprzętu</option>
+                    <option value="kredyt-konsumencki">Limit / karta kredytowa</option>
+                    <option value="pozyczka-prywatna">Pożyczka prywatna do oddania</option>
+                  </select>
+                </label>
+                <label>Komu jesteśmy winni (bank / osoba)
+                  <input id="debt-creditor" type="text" required placeholder="np. Bank Demo lub Osoba z rodziny">
+                </label>
+                <label>Pozostało do spłaty (zł)
+                  <input id="debt-saldo" type="number" min="0" step="1" required placeholder="np. 36000">
+                </label>
+                <label>Rata miesięczna (zł, opcjonalnie)
+                  <input id="debt-rata" type="number" min="0" step="1" placeholder="np. 950">
+                </label>
+                <label>Planowany koniec spłaty (opcjonalnie)
+                  <input id="debt-end" type="date">
+                </label>
+                <label>Gdzie leży umowa lub harmonogram?
+                  <input id="debt-where" type="text" placeholder="np. Segregator finansowy nr 2">
+                </label>
+              </div>
+              <label class="inline-check">
+                <input id="debt-cesja" type="checkbox">
+                <span>Bank ma cesję na polisie na życie (sprawdź podział wypłaty)</span>
+              </label>
+              <label>Krótka notatka dla rodziny (opcjonalnie)
+                <input id="debt-note" type="text" placeholder="np. Pamiętaj sprawdzić ubezpieczenie spłaty rat">
+              </label>
+              <div class="actions-row">
+                <button type="submit">Zapisz pożyczkę / kredyt ręcznie</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="section-block">
+            <div class="section-block-head">
+              <h3>Dodaj pożyczkę udzieloną innym</h3>
+              <span class="badge ok">Pieniądze do odzyskania</span>
+            </div>
+            <form id="loan-receivable-form">
+              <div class="form-grid">
+                <label>Rodzaj należności
+                  <select id="rec-typ">
+                    <option value="pozyczka-rodzinna">Pożyczka w rodzinie</option>
+                    <option value="pozyczka-prywatna">Pożyczka znajomym lub firmie</option>
+                    <option value="kaucja-zwrotna">Kaucja zwrotna</option>
+                    <option value="inna-naleznosc">Inna kwota do zwrotu</option>
+                  </select>
+                </label>
+                <label>Kto ma nam oddać
+                  <input id="rec-debtor" type="text" required placeholder="np. Znajomy lub firma">
+                </label>
+                <label>Kwota do zwrotu (zł)
+                  <input id="rec-amount" type="number" min="0" step="1" required placeholder="np. 15000">
+                </label>
+                <label>Umówiony termin zwrotu (opcjonalnie)
+                  <input id="rec-due" type="date">
+                </label>
+                <label>Gdzie leży umowa lub potwierdzenie przelewu?
+                  <input id="rec-proof" type="text" placeholder="np. Segregator pożyczek, potwierdzenie z 2026 r.">
+                </label>
+                <label>Notatka (opcjonalnie)
+                  <input id="rec-note" type="text" placeholder="np. Umówione raty kwartalne">
+                </label>
+              </div>
+              <div class="actions-row">
+                <button type="submit">Zapisz należność ręcznie</button>
+              </div>
+            </form>
+          </section>
+        </div>
+
+        <div class="block-grid-2">
+          <section class="section-block">
+            <div class="section-block-head">
+              <h3>Kredyty i pożyczki do spłaty</h3>
+            </div>
+            <div id="loans-debt-list"></div>
+          </section>
+          <section class="section-block">
+            <div class="section-block-head">
+              <h3>Pieniądze pożyczone innym (do odzyskania)</h3>
+            </div>
+            <div id="loans-receivable-list"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ZAKŁADKA 3: DOM, MAJĄTEK I KONTA -->
+      <div id="tab-other" class="tab-panel hidden no-print">
+        <div class="block-grid-2">
+          <section class="section-block">
+            <div class="section-block-head">
+              <h3>Dodaj ważną informację poza polisą</h3>
+            </div>
+            <p class="small-hint">Zapisz tu konta w internecie, majątek fizyczny lub krótką instrukcję domu (zawory, piec, opieka nad zwierzęciem). Pożyczki mają osobną zakładkę „Pożyczki i kredyty”.</p>
+            <form id="extra-record-form">
+              <div class="form-grid">
+                <label>Czego dotyczy wpis?
+                  <select id="extra-entity">
+                    <option value="CyfroweZycie">Konto w internecie lub chmura zdjęć</option>
+                    <option value="MajatekFizyczny">Samochód, mieszkanie lub cenny sprzęt</option>
+                    <option value="InstrukcjaDomowa">Jak obsłużyć dom, zwierzęta lub sprawy w pracy</option>
+                  </select>
+                </label>
+                <label>Rodzaj lub nazwa platformy
+                  <input id="extra-category" type="text" placeholder="np. apple, google-workspace, pojazd, media-awaria">
+                </label>
+                <label>Krótki tytuł
+                  <input id="extra-title" type="text" required placeholder="np. Zdjęcia rodzinne lub Zawór wody w domu">
+                </label>
+                <label>Gdzie szukać dokumentu lub co zrobić krok po kroku
+                  <input id="extra-detail" type="text" placeholder="np. Czerwony zawór w kotłowni albo instrukcja w szufladzie">
+                </label>
+                <label>Szacunkowa wartość w zł (jeśli dotyczy)
+                  <input id="extra-value" type="number" min="0" placeholder="0">
+                </label>
+                <label>Kto z bliskich lub fachowców pomoże?
+                  <input id="extra-contact" type="text" placeholder="np. Zaufany znajomy lub serwis pieca">
+                </label>
+              </div>
+              <div class="actions-row">
+                <button type="submit">Zapisz wpis</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="section-block">
+            <div class="section-block-head">
+              <h3>Oszczędności, konta i dom w blokach</h3>
+            </div>
+            <p class="small-hint">Wszystkie zapisane sprawy spoza polis i pożyczek, ułożone tematycznie.</p>
+            <div id="records-overview"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ZAKŁADKA 3: NA CO UWAŻAĆ -->
+      <div id="tab-alerts" class="tab-panel hidden no-print">
+        <section class="panel">
+          <h2>Na co warto zwrócić uwagę</h2>
+          <p class="lead">Automatyczna lista pułapek prawnych i życiowych na podstawie Twoich wpisów — napisana bez urzędniczego żargonu.</p>
+          <div id="audit-results"></div>
+        </section>
+      </div>
+
+      <!-- ZAKŁADKA 4: ILE POTRZEBUJE RODZINA -->
+      <div id="tab-calculator" class="tab-panel hidden no-print">
+        <section class="panel">
+          <h2>Ile pieniędzy potrzebuje rodzina, gdyby zabrakło jednego dochodu?</h2>
+          <p class="lead">Prosta matematyka pomocnicza: porównaj domowe wydatki i kredyty ze zgromadzonymi sumami na wypadek śmierci w Twoich polisach.</p>
+          <div class="form-grid">
+            <label>Miesięczny dochód na rękę do zastąpienia (zł)
+              <input id="tvm-income" type="number" min="1" value="10000">
+            </label>
+            <label>Przez ile lat rodzina ma mieć spokój finansowy?
+              <input id="tvm-years" type="number" min="1" max="50" value="10">
+            </label>
+            <label>Kredyty i długi do spłaty (zł)
+              <input id="tvm-liabilities" type="number" min="0" value="400000">
+            </label>
+            <label>Wolne oszczędności rodziny (zł)
+              <input id="tvm-wealth" type="number" min="0" value="100000">
+            </label>
+            <label>Oszczędności do spokojnych wypłat na przyszłość (zł)
+              <input id="tvm-portfolio" type="number" min="1" value="600000">
+            </label>
+            <label>Ile % oszczędności wypłacać rocznie (np. 0.035 = 3,5%)
+              <input id="tvm-rate" type="number" step="0.005" min="0.01" max="0.1" value="0.035">
+            </label>
+          </div>
+          <div class="actions-row">
+            <button id="btn-calc-tvm" type="button">Policz potrzebną kwotę</button>
+          </div>
+          <div id="tvm-output" class="alert hidden"></div>
+        </section>
+      </div>
+
+      <!-- ZAKŁADKA 5: DRUK I KOPIA ZAPASOWA -->
+      <div id="tab-backup" class="tab-panel hidden no-print">
+        <section class="panel">
+          <h2>Koperta do druku i bezpieczna kopia zapasowa</h2>
+          <p class="lead">Wydrukuj czytelną kartkę dla bliskich albo pobierz zaszyfrowaną kopię zapasową sejfu poza komputer.</p>
+          <div class="form-grid">
+            <label>Co ma trafić na wydruk dla bliskich?
+              <select id="export-level">
+                <option value="L0">Poziom 0 — Karta alarmowa (tylko telefony zaufanych osób, zero kwot i numerów)</option>
+                <option value="L1" selected>Poziom 1 — Mapa instytucji dla bliskich (gdzie szukać, bez szczegółowych kwot i danych medycznych)</option>
+                <option value="L2">Poziom 2 — Pełny spis dla małżonka (z numerami polis i wskazówkami)</option>
+              </select>
+            </label>
+            <label>Hasło do pliku kopii zapasowej (min. 12 znaków)
+              <input id="export-age-pass" type="password" placeholder="Hasło do pliku zapasowego .age">
+            </label>
+          </div>
+          <div class="actions-row">
+            <button id="btn-preview-envelope" type="button">Pokaż kartkę do druku</button>
+            <button id="btn-medical-card" type="button" class="secondary">Karta medyczna do portfela</button>
+            <button id="btn-print-envelope" type="button" class="secondary">Drukuj / Zapisz PDF</button>
+            <button id="btn-export-age" type="button">Pobierz zaszyfrowaną kopię (.age)</button>
+            <button id="btn-export-ics" type="button" class="secondary">Dodaj przypomnienie do kalendarza (co pół roku)</button>
+          </div>
+          <div id="export-status" class="alert hidden"></div>
+
+          <details class="tech-details">
+            <summary>Zaawansowane: podziel klucz odzyskiwania między kilka zaufanych osób</summary>
+            <p class="small-hint">Możesz rozdzielić klucz na części np. 3 z 5 osób — same pojedyncze osoby nic nie odczytają, dopóki nie spotkają się w ustalonej liczbie.</p>
+            <div class="form-grid">
+              <label>Klucz główny odzyskiwania (opcjonalnie 64 znaki, jeśli nie zakładasz sejfu teraz)
+                <input id="shamir-key" type="text" placeholder="Zostaw puste, jeśli utworzyłeś sejf w tej sesji">
+              </label>
+              <label>Ile osób musi się złożyć (np. 3)
+                <input id="shamir-k" type="number" min="2" max="16" value="3">
+              </label>
+              <label>Ile części wygenerować łącznie (np. 5)
+                <input id="shamir-n" type="number" min="2" max="16" value="5">
+              </label>
+            </div>
+            <div class="actions-row">
+              <button id="btn-shamir-split" type="button" class="secondary">Podziel klucz na części</button>
+            </div>
+            <div id="shamir-output" class="alert warn hidden"></div>
+          </details>
+        </section>
+      </div>
+
+      <section id="print-envelope-area" class="panel hidden"></section>
+    </section>
+
+    <section id="crisis-view" class="hidden">
+      <div class="panel no-print">
+        <h1>Coś się stało — Spokojny plan działania</h1>
+        <p class="lead">Krótkie, jasne kroki bez trudnych słów. Zrób tylko to, co potrzebne na danym etapie — reszta może poczekać.</p>
+        <div class="form-grid">
+          <label>Co się wydarzyło?
+            <select id="crisis-scenario">
+              <option value="smierc">Śmierć bliskiej osoby</option>
+              <option value="spiaczka">Śpiączka lub ciężki pobyt w szpitalu</option>
+              <option value="jednoczesna_smierc">Jednoczesna śmierć obojga rodziców</option>
+              <option value="zaginiecie">Zaginięcie bliskiej osoby</option>
+              <option value="utrata_pamieci">Utrata pamięci lub nagły brak kontaktu</option>
+            </select>
+          </label>
+          <label>Data zdarzenia
+            <input id="crisis-date" type="date" value="2026-12-17">
+          </label>
+        </div>
+        <div class="actions-row">
+          <button id="btn-load-crisis" type="button">Pokaż plan krok po kroku</button>
+          <button id="btn-print-crisis" type="button" class="secondary">Drukuj listę kroków</button>
+        </div>
+      </div>
+
+      <div id="crisis-timeline-container"></div>
+    </section>
+  </main>
+
+  <footer class="frame no-print" style="margin: 1.5rem auto 2.5rem; font-size: .88rem; color: var(--muted);">
+    <p>
+      <strong>Arca Tutela</strong> — bezpłatny, lokalny sejf rodzinny wyłącznie do użytku własnego (bez zgody na dalsze rozpowszechnianie, zob. plik <code>LICENSE</code>).
+      Twórca: <strong>Paul Mardo</strong> —
+      <a href="https://paulmardo.pl" target="_blank" rel="noopener noreferrer">paulmardo.pl</a> |
+      <a href="https://plan.paulmardo.pl" target="_blank" rel="noopener noreferrer">plan.paulmardo.pl</a>
+    </p>
+  </footer>
+
+  <script type="module" src="/pwa/register.mjs"></script>
+  <script type="module" src="/app.mjs"></script>
+</body>
+</html>

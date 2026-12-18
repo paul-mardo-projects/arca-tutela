@@ -1,0 +1,499 @@
+{
+  "schemaVersion": "1.0.0",
+  "groups": [
+    { "id": "zycie_dochod", "label": "Życie i Dochód Dorosłego" },
+    { "id": "zdrowie", "label": "Zdrowie i Leczenie" },
+    { "id": "dziecko", "label": "Dziecko" },
+    { "id": "majatek_firma", "label": "Majątek, OC, Podróże i Firma" }
+  ],
+  "ndpVariants": {
+    "wlasny_zawod": "ndp",
+    "dowolny_zawod": "total_disability",
+    "renta": "renta_ndp",
+    "utrata_dochodu": "income_prot",
+    "z_niesamodzielnoscia": "ndp_niesamodzielnosc"
+  },
+  "pzVariants": ["onkologiczne"],
+  "primaryRisks": ["zgon", "pz", "ndp", "lzg", "inne"],
+  "productCategories": [
+    { "id": "terminowe", "label": "Ubezpieczenia na życie (terminowe)", "section": "zycie" },
+    { "id": "grupy_otwarte", "label": "Ubezpieczenia grupowe (grupy otwarte)", "section": "zycie" },
+    { "id": "osobowe", "label": "Zdrowie, dochód, NNW i dziecko (osobowe)", "section": "zdrowie_dochod" },
+    { "id": "komunikacyjne", "label": "Pojazdy (OC / AC / NNW / Assistance)", "section": "pojazdy" },
+    { "id": "mieszkaniowe", "label": "Dom i mieszkanie", "section": "majatek_firma" },
+    { "id": "podrozne", "label": "Podróże i pakiety do kart", "section": "majatek_firma" },
+    { "id": "oc", "label": "OC w życiu prywatnym i zawodowe", "section": "majatek_firma" },
+    { "id": "msp", "label": "Firma / JDG / MŚP", "section": "majatek_firma" },
+    { "id": "zwierzeta", "label": "Zwierzęta domowe", "section": "majatek_firma" }
+  ],
+  "referenceTracks": ["nfz_dostep", "nfz-japonia-niemcy"],
+  "allKnowledgeTracks": [
+    "zgon",
+    "niezdolnosc_do_pracy",
+    "zus_niezdolnosc",
+    "nowotwory_onkologia",
+    "powazne_zachorowanie",
+    "leczenie_za_granica",
+    "trwaly_uszczerbek",
+    "medycyna_celowana",
+    "nfz_dostep",
+    "szpital_operacje",
+    "niesamodzielnosc",
+    "prawo_do_zapomnienia",
+    "terapie_lekowe",
+    "rynki_rozwiniete",
+    "b2b_luka_dochodu",
+    "kolejki_patomorfologia",
+    "mieszkaniowe",
+    "komunikacyjne",
+    "podrozne",
+    "terminowe",
+    "grupy_otwarte",
+    "osobowe",
+    "msp",
+    "zwierzeta"
+  ],
+  "riskTypes": [
+    {
+      "id": "zgon",
+      "label": "Zgon (śmierć)",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "jednorazowe",
+      "hint": "Wypłata dla bliskich na wypadek śmierci"
+    },
+    {
+      "id": "uszczerbek",
+      "label": "Trwały uszczerbek na zdrowiu",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "jednorazowe",
+      "hint": "Świadczenie po wypadku (np. procent od sumy)"
+    },
+    {
+      "id": "powazne_zachorowanie",
+      "label": "Poważne zachorowanie",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "jednorazowe",
+      "hint": "Np. zawał, udar i inne ciężkie choroby z OWU"
+    },
+    {
+      "id": "onkologia",
+      "label": "Ryzyka onkologiczne (nowotwór)",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "jednorazowe",
+      "hint": "Wsparcie finansowe lub leczenie nowotworu"
+    },
+    {
+      "id": "leczenie_za_granica",
+      "label": "Leczenie za granicą",
+      "defaultCurrency": "EUR",
+      "defaultPayout": "limit",
+      "hint": "Pokrycie kosztów terapii w zagranicznych klinikach"
+    },
+    {
+      "id": "niezdolnosc_do_pracy",
+      "label": "Niezdolność do pracy",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "jednorazowe",
+      "hint": "Ochrona na wypadek trwałej niezdolności do pracy"
+    },
+    {
+      "id": "utrata_dochodu",
+      "label": "Utrata dochodu (B2B / JDG / etat)",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "miesieczne",
+      "hint": "Miesięczna wypłata, gdy choroba lub wypadek odbierze zarobki"
+    },
+    {
+      "id": "hospitalizacja",
+      "label": "Hospitalizacja (pobyt w szpitalu)",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "dzienne",
+      "hint": "Dzienna stawka za pobyt w szpitalu"
+    },
+    {
+      "id": "operacje",
+      "label": "Operacje chirurgiczne",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "jednorazowe",
+      "hint": "Wypłata po przebytym zabiegu operacyjnym"
+    }
+  ],
+  "vehicleRiskTypes": [
+    {
+      "id": "oc_komunikacyjne",
+      "label": "OC posiadacza pojazdu (obowiązkowe)",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "limit",
+      "hint": "Obowiązkowe ubezpieczenie od szkód wyrządzonych innym"
+    },
+    {
+      "id": "ac_autocasco",
+      "label": "AC (Autocasco — kradzież i szkody własne)",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "jednorazowe",
+      "hint": "Wartość pojazdu objęta ochroną (kradzież, stłuczka, żywioły)"
+    },
+    {
+      "id": "nnw_komunikacyjne",
+      "label": "NNW komunikacyjne (kierowca i pasażerowie)",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "jednorazowe",
+      "hint": "Ochrona kierowcy i pasażerów po wypadku"
+    },
+    {
+      "id": "assistance_pojazd",
+      "label": "Assistance (holowanie i auto zastępcze)",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "limit",
+      "hint": "Pomoc na drodze, holowanie w Polsce i za granicą"
+    },
+    {
+      "id": "szyby_pojazd",
+      "label": "Ubezpieczenie szyb",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "limit",
+      "hint": "Naprawa lub wymiana szyby bez utraty zniżek AC"
+    },
+    {
+      "id": "opony_pojazd",
+      "label": "Ubezpieczenie opon",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "limit",
+      "hint": "Pomoc i naprawa uszkodzonego koła w trasie"
+    },
+    {
+      "id": "gap_pojazd",
+      "label": "GAP (ochrona wartości / leasing)",
+      "defaultCurrency": "PLN",
+      "defaultPayout": "limit",
+      "hint": "Dopłata różnicy do wartości z faktury po szkodzie całkowitej lub kradzieży"
+    }
+  ],
+  "products": [
+    {
+      "id": "terminowe-zycie",
+      "group": "zycie_dochod",
+      "productCategory": "terminowe",
+      "primaryRisk": "zgon",
+      "label": "Terminowe ubezpieczenie na życie",
+      "hint": "Jednorazowe świadczenie dla bliskich na wypadek śmierci",
+      "catalogSlug": "terminowe-zycie",
+      "knowledgeTracks": ["zgon", "terminowe"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "grupa-otwarta",
+      "group": "zycie_dochod",
+      "productCategory": "grupy_otwarte",
+      "primaryRisk": "zgon",
+      "label": "Grupa otwarta (ubezpieczenie grupowe)",
+      "hint": "Grupowa ochrona na życie przez pracodawcę lub organizację",
+      "catalogSlug": "grupa-otwarta",
+      "knowledgeTracks": ["grupy_otwarte", "zgon"],
+      "defaultScope": "grupowa-pracodawca",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "kredytowe",
+      "group": "zycie_dochod",
+      "productCategory": "terminowe",
+      "primaryRisk": "zgon",
+      "label": "Polisa kredytowa / hipoteczna z cesją",
+      "hint": "Ochrona powiązana z kredytem i wymaganiami banku (Rekomendacja U)",
+      "catalogSlug": null,
+      "knowledgeTracks": ["zgon", "terminowe"],
+      "defaultScope": "grupowa-bank",
+      "requiresCessionCheck": true,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "utrata-dochodu",
+      "group": "zycie_dochod",
+      "productCategory": "osobowe",
+      "primaryRisk": "ndp",
+      "label": "Utrata dochodu (B2B / JDG)",
+      "hint": "Miesięczna renta dla przedsiębiorców gdy choroba odbiera możliwość pracy",
+      "catalogSlug": "utrata-dochodu",
+      "knowledgeTracks": ["b2b_luka_dochodu"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_miesieczna"
+    },
+    {
+      "id": "ndp-any",
+      "group": "zycie_dochod",
+      "productCategory": "osobowe",
+      "primaryRisk": "ndp",
+      "label": "Niezdolność do pracy w jakimkolwiek zawodzie (ANY)",
+      "hint": "Świadczenie gdy stan zdrowia uniemożliwia pracę w każdym zawodzie",
+      "catalogSlug": "ndp-any",
+      "knowledgeTracks": ["niezdolnosc_do_pracy", "zus_niezdolnosc"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "ndp-own",
+      "group": "zycie_dochod",
+      "productCategory": "osobowe",
+      "primaryRisk": "ndp",
+      "label": "Niezdolność do pracy w wykonywanym zawodzie (OWN)",
+      "hint": "Świadczenie gdy nie możesz wykonywać konkretnego zawodu z umowy",
+      "catalogSlug": "ndp-own",
+      "knowledgeTracks": ["niezdolnosc_do_pracy"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "ndp_own"
+    },
+    {
+      "id": "lzg",
+      "group": "zdrowie",
+      "productCategory": "osobowe",
+      "primaryRisk": "lzg",
+      "label": "Leczenie za granicą",
+      "hint": "Organizacja i finansowanie leczenia poważnych chorób za granicą",
+      "catalogSlug": "lzg",
+      "knowledgeTracks": ["leczenie_za_granica"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "wariant_lzg"
+    },
+    {
+      "id": "nowotwor",
+      "group": "zdrowie",
+      "productCategory": "osobowe",
+      "primaryRisk": "pz",
+      "label": "Nowotwór złośliwy i onkologia",
+      "hint": "Świadczenie przy diagnozie nowotworu, ścieżki NFZ i prawo do zapomnienia",
+      "catalogSlug": "nowotwor",
+      "knowledgeTracks": ["nowotwory_onkologia", "prawo_do_zapomnienia", "kolejki_patomorfologia", "nfz_dostep"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "pz",
+      "group": "zdrowie",
+      "productCategory": "osobowe",
+      "primaryRisk": "pz",
+      "label": "Poważne zachorowania",
+      "hint": "Wypłata przy poważnym zdarzeniu z katalogu OWU (np. zawał, udar)",
+      "catalogSlug": "pz",
+      "knowledgeTracks": ["powazne_zachorowanie"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "szpital_operacje",
+      "group": "zdrowie",
+      "productCategory": "osobowe",
+      "primaryRisk": "inne",
+      "label": "Szpital i operacje chirurgiczne",
+      "hint": "Świadczenia za pobyt w szpitalu i zabiegi według tabeli OWU",
+      "catalogSlug": null,
+      "knowledgeTracks": ["szpital_operacje"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "trwaly_uszczerbek",
+      "group": "zdrowie",
+      "productCategory": "osobowe",
+      "primaryRisk": "inne",
+      "label": "Trwały uszczerbek na zdrowiu",
+      "hint": "Świadczenie procentowe za trwały uszczerbek po wypadku lub chorobie",
+      "catalogSlug": null,
+      "knowledgeTracks": ["trwaly_uszczerbek"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "niesamodzielnosc",
+      "group": "zdrowie",
+      "productCategory": "osobowe",
+      "primaryRisk": "ndp",
+      "label": "Niesamodzielność i opieka długoterminowa",
+      "hint": "Renta lub wsparcie finansowe przy trwałej utracie samodzielności",
+      "catalogSlug": null,
+      "knowledgeTracks": ["niesamodzielnosc"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_miesieczna"
+    },
+    {
+      "id": "medycyna_celowana",
+      "group": "zdrowie",
+      "productCategory": "osobowe",
+      "primaryRisk": "pz",
+      "label": "Medycyna celowana i diagnostyka molekularna",
+      "hint": "Finansowanie diagnostyki genomowej i terapii celowanych",
+      "catalogSlug": null,
+      "knowledgeTracks": ["medycyna_celowana", "rynki_rozwiniete"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "terapie_lekowe",
+      "group": "zdrowie",
+      "productCategory": "osobowe",
+      "primaryRisk": "pz",
+      "label": "Terapie lekowe i leki nierefundowane",
+      "hint": "Pokrycie kosztów leków poza programami lekowymi NFZ",
+      "catalogSlug": null,
+      "knowledgeTracks": ["terapie_lekowe"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "lzg-dziecko",
+      "group": "dziecko",
+      "productCategory": "osobowe",
+      "primaryRisk": "lzg",
+      "label": "Leczenie za granicą dziecka",
+      "hint": "Opieka medyczna i leczenie dziecka za granicą",
+      "catalogSlug": "lzg-dziecko",
+      "knowledgeTracks": ["leczenie_za_granica"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "wariant_lzg_dziecko"
+    },
+    {
+      "id": "pz-dziecko",
+      "group": "dziecko",
+      "productCategory": "osobowe",
+      "primaryRisk": "pz",
+      "label": "Poważne zachorowanie dziecka",
+      "hint": "Świadczenie na wypadek ciężkiej choroby dziecka",
+      "catalogSlug": "pz-dziecko",
+      "knowledgeTracks": ["powazne_zachorowanie"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "nnw-dziecko",
+      "group": "dziecko",
+      "productCategory": "osobowe",
+      "primaryRisk": "inne",
+      "label": "NNW dziecka (uszczerbek i rehabilitacja)",
+      "hint": "Odszkodowanie powypadkowe i wsparcie rehabilitacji dziecka",
+      "catalogSlug": "nnw-dziecko",
+      "knowledgeTracks": ["trwaly_uszczerbek", "osobowe"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "nnw_dziecko"
+    },
+    {
+      "id": "posagowe",
+      "group": "dziecko",
+      "productCategory": "terminowe",
+      "primaryRisk": "zgon",
+      "label": "Ubezpieczenie posagowe / oszczędnościowe dziecka",
+      "hint": "Polisa na rzecz małoletniego z określoną datą wypłaty",
+      "catalogSlug": null,
+      "knowledgeTracks": ["terminowe", "osobowe"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "mieszkaniowe",
+      "group": "majatek_firma",
+      "productCategory": "mieszkaniowe",
+      "primaryRisk": "inne",
+      "label": "Ubezpieczenie domu i mieszkania",
+      "hint": "Ochrona nieruchomości, ruchomości, OC w życiu prywatnym i cesja bankowa",
+      "catalogSlug": null,
+      "knowledgeTracks": ["mieszkaniowe"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "komunikacyjne",
+      "group": "majatek_firma",
+      "productCategory": "komunikacyjne",
+      "primaryRisk": "inne",
+      "label": "Ubezpieczenie komunikacyjne (OC / AC / NNW)",
+      "hint": "Polisy pojazdów rodziny i leasingów z datami odnowień",
+      "catalogSlug": null,
+      "knowledgeTracks": ["komunikacyjne"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "podrozne",
+      "group": "majatek_firma",
+      "productCategory": "podrozne",
+      "primaryRisk": "inne",
+      "label": "Ubezpieczenie podróżne i karty",
+      "hint": "Polisy wyjazdowe oraz pakiety dodane do kart płatniczych",
+      "catalogSlug": null,
+      "knowledgeTracks": ["podrozne"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "osobowe",
+      "group": "majatek_firma",
+      "productCategory": "osobowe",
+      "primaryRisk": "inne",
+      "label": "Ubezpieczenie osobowe NNW / OC prywatne",
+      "hint": "Ochrona następstw nieszczęśliwych wypadków i odpowiedzialności cywilnej",
+      "catalogSlug": null,
+      "knowledgeTracks": ["osobowe"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "oc",
+      "group": "majatek_firma",
+      "productCategory": "oc",
+      "primaryRisk": "inne",
+      "label": "Ubezpieczenie OC (prywatne / zawodowe)",
+      "hint": "Ochrona odpowiedzialności cywilnej w życiu prywatnym lub zawodowym",
+      "catalogSlug": null,
+      "knowledgeTracks": ["osobowe", "msp"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "msp",
+      "group": "majatek_firma",
+      "productCategory": "msp",
+      "primaryRisk": "inne",
+      "label": "Ubezpieczenie firmy / JDG / MŚP i OC zawodowe",
+      "hint": "Ochrona majątku firmowego, kontraktów i odpowiedzialności zawodowej",
+      "catalogSlug": null,
+      "knowledgeTracks": ["msp"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    },
+    {
+      "id": "zwierzeta",
+      "group": "majatek_firma",
+      "productCategory": "zwierzeta",
+      "primaryRisk": "inne",
+      "label": "Ubezpieczenie zwierząt i OC właściciela",
+      "hint": "Koszty leczenia weterynaryjnego oraz OC za szkody wyrządzone przez zwierzę",
+      "catalogSlug": null,
+      "knowledgeTracks": ["zwierzeta"],
+      "defaultScope": "indywidualna",
+      "requiresCessionCheck": false,
+      "typPola": "suma_jednorazowa"
+    }
+  ]
+}

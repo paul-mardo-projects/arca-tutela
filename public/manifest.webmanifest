@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Arca Tutela — Sejf Rodzinny",
+  "short_name": "Arca Tutela",
+  "lang": "pl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ecf1f0",
+  "theme_color": "#122831",
+  "icons": [
+    {
+      "src": "/pwa/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

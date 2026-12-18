@@ -1,0 +1,23 @@
+{
+  "name": "arca-tutela",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "description": "Arca Tutela — bezpłatny, lokalny (local-first, zero-dependency) sejf ubezpieczeniowy i rodzinny autorstwa Paula Mardo.",
+  "author": "Paul Mardo (https://paulmardo.pl)",
+  "homepage": "https://plan.paulmardo.pl",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/paul-mardo-projects/arca-tutela.git"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=24.7.0"
+  },
+  "scripts": {
+    "start": "node server/app.mjs",
+    "test": "node --test",
+    "check": "node tools/check-invariants.mjs",
+    "validate": "npm run check && npm test"
+  }
+}
