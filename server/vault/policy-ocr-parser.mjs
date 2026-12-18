@@ -1,3 +1,6 @@
+import { matchInsurerProfile } from "./insurer-profiles/index.mjs";
+import { isExclusionLine } from "./insurer-profiles/shared.mjs";
+
 /**
  * Deterministic zero-AI-token insurer PDF/OCR field & risk extractor for Arca Tutela.
  * Uses strict evidence snippets and explicit missing-field `gaps[]` without guessing values.
@@ -15,7 +18,8 @@ const INSURER_DICTIONARY = [
   { canonical: "Vienna Life", aliases: ["vienna life", "compensavienna", "viennalife"] },
   { canonical: "Compensa", aliases: ["compensa tu", "compensa"] },
   { canonical: "Link4", aliases: ["link4", "link 4"] },
-  { canonical: "Pru (Prudential)", aliases: ["prudential", "pru plc"] },
+  { canonical: "Unum Życie TUiR S.A.", aliases: ["unum zycie", "unum tuir", "unum"] },
+  { canonical: "Pru (Prudential)", aliases: ["prudential", "pru plc", "pru polska"] },
   { canonical: "Signal Iduna", aliases: ["signal iduna"] },
   { canonical: "Saltus", aliases: ["saltus"] },
   { canonical: "InterRisk", aliases: ["interrisk", "inter risk"] },
@@ -391,6 +395,8 @@ export function parseInsurerPolicyText(rawText) {
   if (!cleanText) {
     return {
       aiTokensUsed: 0,
+      profileId: "generic-fallback",
+      confidence: "niska",
       proposal: {
         ubezpieczycielNazwa: null,
         numerPolisy: null,
@@ -414,15 +420,25 @@ export function parseInsurerPolicyText(rawText) {
   const evidence = [];
 
   const ubezpieczycielNazwa = detectInsurer(lines, normLines, evidence);
-  const numerPolisy = detectPolicyNumber(lines, evidence);
-  const dates = detectDates(lines, normLines, evidence);
-  const skladka = detectPremium(lines, normLines, evidence);
+  const profileResult = matchInsurerProfile(ubezpieczycielNazwa, lines, normLines);
+  const profilePatch = profileResult?.proposalPatch ?? {};
+  const profileId = profileResult?.profileId ?? "generic-fallback";
+  const resolvedInsurer = ubezpieczycielNazwa ?? profileResult?.insurerCanonical ?? null;
+  if (profileResult?.evidence?.length) evidence.push(...profileResult.evidence);
+  const numerPolisy = profilePatch.numerPolisy ?? detectPolicyNumber(lines, evidence);
+  const genericDates = detectDates(lines, normLines, evidence);
+  const dates = {
+    poczatek: profilePatch.okres?.poczatek ?? genericDates.poczatek,
+    koniec: profilePatch.okres?.koniec ?? genericDates.koniec,
+  };
+  const skladka = profilePatch.skladka ?? detectPremium(lines, normLines, evidence);
 
   const zakres = [];
   const seenRisks = new Set();
 
   for (let i = 0; i < lines.length; i += 1) {
     const nLine = normLines[i];
+    if (isExclusionLine(nLine)) continue;
     const origLine = lines[i];
     for (const ext of RISK_EXTRACTORS) {
       if (seenRisks.has(ext.ryzyko)) continue;
@@ -463,30 +479,58 @@ export function parseInsurerPolicyText(rawText) {
     }
   }
 
+  for (const pr of profilePatch.zakres ?? []) {
+    if (!seenRisks.has(pr.ryzyko)) {
+      seenRisks.add(pr.ryzyko);
+      zakres.unshift(pr);
+    }
+  }
+
   const pojazd = detectVehicleDetails(lines, normLines, dates.koniec, evidence);
   const classification = classifyPolicyProduct(normFull, zakres, Boolean(pojazd));
 
   const gaps = [];
-  if (!ubezpieczycielNazwa) gaps.push("INSURER_NOT_FOUND");
+  if (!resolvedInsurer) gaps.push("INSURER_NOT_FOUND");
   if (!numerPolisy) gaps.push("POLICY_NUMBER_NOT_FOUND");
   if (zakres.length === 0) gaps.push("SUMS_NOT_FOUND");
   if (!dates.poczatek && !dates.koniec) gaps.push("DATES_NOT_FOUND");
 
+  const hasConcreteScope = zakres.length > 0 || Boolean(pojazd?.nrRejestracyjny || pojazd?.vin);
+  const confidence =
+    resolvedInsurer && hasConcreteScope && (numerPolisy || dates.poczatek || dates.koniec)
+      ? "wysoka"
+      : resolvedInsurer || hasConcreteScope
+        ? "srednia"
+        : "niska";
+
+  const dedupedEvidence = [];
+  const seenEv = new Set();
+  for (const ev of evidence) {
+    const key = `${ev.field}|${ev.snippet}`;
+    if (!seenEv.has(key)) {
+      seenEv.add(key);
+      dedupedEvidence.push(ev);
+    }
+  }
+
   return {
     aiTokensUsed: 0,
+    profileId,
+    confidence,
     proposal: {
-      ubezpieczycielNazwa,
+      ubezpieczycielNazwa: resolvedInsurer,
       numerPolisy,
-      kategoriaProduktu: classification.kategoriaProduktu,
-      typProduktu: classification.typProduktu,
-      forma: classification.forma,
-      owuVersionDate: dates.poczatek,
+      owuSymbol: profilePatch.owuSymbol ?? null,
+      kategoriaProduktu: classification.kategoriaProduktu === "komunikacyjne" ? "komunikacyjne" : (profilePatch.kategoriaProduktu ?? classification.kategoriaProduktu),
+      typProduktu: classification.typProduktu === "komunikacyjne" ? "komunikacyjne" : (profilePatch.typProduktu ?? classification.typProduktu),
+      forma: profilePatch.forma ?? classification.forma,
+      owuVersionDate: profilePatch.owuVersionDate ?? dates.poczatek,
       okres: dates.poczatek || dates.koniec ? dates : null,
       skladka,
       pojazd,
       zakres,
     },
-    evidence,
+    evidence: dedupedEvidence,
     gaps,
   };
 }

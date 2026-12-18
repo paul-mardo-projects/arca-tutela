@@ -22,6 +22,10 @@ import { checkFreshness, lintGriefCopy } from "./domain/ux-lint.mjs";
 import { AgeFormatError, buildArchivalPackage, DEFAULT_AGE_SCRYPT_LOG_N } from "./vault/age.mjs";
 import { CryptoPolicyError, splitRecovery2of2, splitRecovery2of3, splitRecoveryKofN } from "./vault/crypto.mjs";
 import { assertSafeVaultDir, defaultSafeVaultDir, VaultSafetyError } from "./vault/git-guard.mjs";
+import { buildDeadlinesIcs, buildExpiryTimeline } from "./domain/expiry-calendar.mjs";
+import { generateQrSvg } from "./domain/qr-svg.mjs";
+import { AztecDecodeError, decodePolishDrAztecBase64, readAztecFromImageViaZbar } from "./vault/aztec-dr-decoder.mjs";
+import { parsePoliciesCsv } from "./vault/csv-import.mjs";
 import { buildSyntheticPdf, extractDocumentText, OcrPolicyError } from "./vault/policy-ocr.mjs";
 import { parseInsurerPolicyText } from "./vault/policy-ocr-parser.mjs";
 import { projectForLevel, projectWalletMedicalCard, SchemaError, SecretForbiddenError } from "./vault/schema.mjs";
@@ -51,6 +55,8 @@ const MUTATION_POST_ONLY_PREFIXES = [
   "/api/vault/records",
   "/api/vault/policies/renew",
   "/api/vault/ocr-pdf",
+  "/api/vault/decode-aztec",
+  "/api/vault/import-csv",
   "/api/vault/attachments",
   "/api/export/",
   "/api/domain/",
@@ -498,6 +504,7 @@ export function createArcaTutelaApp({
           buffer,
           filename: body.filename ?? "polisa.pdf",
           mimeType: body.mimeType,
+          password: typeof body.password === "string" ? body.password : "",
         });
         const parsed = parseInsurerPolicyText(ocr.text);
         return sendResponse(res, 200, {
@@ -508,11 +515,59 @@ export function createArcaTutelaApp({
           sizeBytes: ocr.sizeBytes,
           engineUsed: ocr.engineUsed,
           aiTokensUsed: 0,
+          profileId: parsed.profileId,
+          confidence: parsed.confidence,
           warnings: ocr.warnings,
           extractedTextPreview: ocr.text.slice(0, 1200),
           proposal: parsed.proposal,
           evidence: parsed.evidence,
           gaps: parsed.gaps,
+        });
+      }
+
+      if (pathname === "/api/vault/decode-aztec" && req.method === "POST") {
+        const body = await readJsonBody(req, MAX_UPLOAD_BODY_BYTES);
+        let b64 = typeof body.payloadBase64 === "string" ? body.payloadBase64.trim() : "";
+        if (!b64 && typeof body.imageBase64 === "string" && body.imageBase64.trim()) {
+          const rawImg = Buffer.from(body.imageBase64.replace(/^data:[^;]+;base64,/, "").trim(), "base64");
+          const ext = String(body.mimeType ?? "").includes("png") ? "png" : "jpg";
+          b64 = (await readAztecFromImageViaZbar(rawImg, ext)) ?? "";
+          if (!b64) {
+            return sendError(res, 422, "AZTEC_SCANNER_UNAVAILABLE", "Użyj przeglądarki obsługującej odczyt kodu Aztec albo wklej ciąg Base64 ze skanera.");
+          }
+        }
+        const decoded = decodePolishDrAztecBase64(b64);
+        return sendResponse(res, 200, decoded);
+      }
+
+      if (pathname === "/api/vault/import-csv" && req.method === "POST") {
+        const body = await readJsonBody(req, 4 * 1024 * 1024);
+        const parsed = parsePoliciesCsv(body.csvText ?? "", { columnMap: body.columnMap ?? null });
+        const dryRun = body.dryRun !== false;
+        if (dryRun) {
+          return sendResponse(res, 200, {
+            dryRun: true,
+            delimiter: parsed.delimiter,
+            headers: parsed.headers,
+            columnMap: parsed.columnMap,
+            count: parsed.validRecords.length,
+            preview: parsed.validRecords.slice(0, 50),
+            errors: parsed.errors,
+            warnings: parsed.warnings,
+          });
+        }
+        if (demoSession) {
+          return sendError(res, 403, "DEMO_READ_ONLY", "Tryb Demo jest tylko do odczytu.");
+        }
+        const saved = [];
+        for (const rec of parsed.validRecords) {
+          saved.push(await store.putRecord("Polisa", rec));
+        }
+        return sendResponse(res, 201, {
+          dryRun: false,
+          importedCount: saved.length,
+          errors: parsed.errors,
+          warnings: parsed.warnings,
         });
       }
 
@@ -636,7 +691,9 @@ export function createArcaTutelaApp({
       if (pathname === "/api/domain/audit" && req.method === "POST") {
         const body = await readJsonBody(req);
         const entities = await currentEntities();
-        return sendResponse(res, 200, runFullAudit(entities, body));
+        const audit = runFullAudit(entities, body);
+        audit.expiryTimeline = buildExpiryTimeline(entities, clock());
+        return sendResponse(res, 200, audit);
       }
 
       if (pathname === "/api/domain/crisis" && req.method === "POST") {
@@ -677,7 +734,54 @@ export function createArcaTutelaApp({
         const st = store.getStatus();
         const projection = projectForLevel(entities, level, { allowSensitiveB9: Boolean(st.b9Unlocked) });
         const html = renderEnvelopeHtml(projection);
-        return sendResponse(res, 200, { level, projection, html });
+        let qrSvg = null;
+        if (level === "L0") {
+          const firstContact = (projection.emergencyContacts ?? [])[0];
+          const qrText = firstContact?.telefonAwaryjny
+            ? `ARCA-L0|ICE:${firstContact.telefonAwaryjny}|${String(firstContact.etykieta ?? "Kontakt").slice(0, 32)}`
+            : "ARCA-L0|NO-SECRETS";
+          try { qrSvg = generateQrSvg(qrText, { label: "Kod QR karty alarmowej L0" }).svg; } catch { qrSvg = null; }
+        }
+        return sendResponse(res, 200, { level, projection, html, qrSvg });
+      }
+
+      if (pathname === "/api/export/brief-v1" && req.method === "POST") {
+        const entities = await currentEntities();
+        const policies = (entities.Polisa ?? [])
+          .filter((p) => p.status !== "zastapiona" && !p.renewedByPolicyId)
+          .map((p) => ({
+            kategoriaProduktu: p.kategoriaProduktu ?? null,
+            typProduktu: p.typProduktu ?? null,
+            forma: p.forma ?? "indywidualna",
+            ubezpieczycielNazwa: p.ubezpieczycielNazwa ?? null,
+            owuSymbol: p.owuSymbol ?? null,
+            owuVersionDate: p.owuVersionDate ?? null,
+            okres: p.okres ? { poczatek: p.okres.poczatek ?? null, koniec: p.okres.koniec ?? null } : null,
+            skladka: p.skladka ? { kwota: p.skladka.kwota ?? null, czestotliwosc: p.skladka.czestotliwosc ?? null } : null,
+            zakres: Array.isArray(p.zakres)
+              ? p.zakres.map((z) => ({ ryzyko: z.ryzyko, suma: z.suma ?? null, waluta: z.waluta ?? "PLN", swiadczenie: z.swiadczenie ?? "jednorazowe" }))
+              : [],
+            pojazd: p.pojazd ? { markaModel: p.pojazd.markaModel ?? null, rokProdukcji: p.pojazd.rokProdukcji ?? null } : null,
+          }));
+        return sendResponse(res, 200, {
+          schema: "arca-brief/v1",
+          generatedAt: clock().toISOString(),
+          piiIncluded: false,
+          policies,
+        });
+      }
+
+      if (pathname === "/api/export/deadlines-ics" && req.method === "POST") {
+        const body = await readJsonBody(req);
+        const entities = await currentEntities();
+        const timeline = buildExpiryTimeline(entities, clock());
+        const ics = buildDeadlinesIcs(timeline.items, { includeDetails: Boolean(body.includeDetails) });
+        return sendResponse(res, 200, {
+          filename: "arca-tutela-terminy.ics",
+          count: timeline.items.length,
+          counts: timeline.counts,
+          ics,
+        });
       }
 
       if (pathname === "/api/export/age" && req.method === "POST") {
@@ -727,11 +831,17 @@ export function createArcaTutelaApp({
           const threshold = Number(body.threshold ?? 3);
           const total = Number(body.total ?? 5);
           const shares = splitRecoveryKofN(rk, threshold, total);
-          return sendResponse(res, 200, { mode: "kofn", threshold, total, shares });
+          const shareQrSvgs = shares.map((s, idx) => {
+            try { return generateQrSvg(s, { label: `Udział odzyskiwania ${idx + 1}` }).svg; } catch { return null; }
+          });
+          return sendResponse(res, 200, { mode: "kofn", threshold, total, shares, shareQrSvgs });
         }
         const mode = body.mode === "2of2" ? "2of2" : "2of3";
         const shares = mode === "2of2" ? splitRecovery2of2(rk) : splitRecovery2of3(rk);
-        return sendResponse(res, 200, { mode, shares });
+        const shareQrSvgs = shares.map((s, idx) => {
+          try { return generateQrSvg(s, { label: `Udział odzyskiwania ${idx + 1}` }).svg; } catch { return null; }
+        });
+        return sendResponse(res, 200, { mode, shares, shareQrSvgs });
       }
 
       if (pathname === "/api/export/medical-card" && req.method === "POST") {
@@ -757,6 +867,7 @@ export function createArcaTutelaApp({
         err instanceof SchemaError ||
         err instanceof CryptoPolicyError ||
         err instanceof AgeFormatError ||
+        err instanceof AztecDecodeError ||
         err instanceof OcrPolicyError ||
         err instanceof VaultStoreError
       ) {
