@@ -158,3 +158,36 @@ test("VaultStore separates B9 access and prevents age rollback imports", async (
     (err) => err instanceof VaultStoreError && err.code === "VERSION_CONFLICT",
   );
 });
+
+import { appendAuditEntry, verifyAuditChain } from "../server/vault/audit-log.mjs";
+import { DEFAULT_ARGON2_MEMORY_KIB, DEFAULT_ARGON2_PASSES } from "../server/vault/crypto.mjs";
+
+test("Argon2id normalizes passphrase via NFKC and defaults to 64 MiB / 3 passes while supporting 19 MiB floor", () => {
+  assert.equal(DEFAULT_ARGON2_MEMORY_KIB, 65_536);
+  assert.equal(DEFAULT_ARGON2_PASSES, 3);
+  const salt = crypto.randomBytes(16);
+  const nfc = "zażółć-hasło-123".normalize("NFC");
+  const nfd = "zażółć-hasło-123".normalize("NFD");
+  assert.notEqual(nfc, nfd);
+  const k1 = deriveKeyArgon2id(nfc, salt);
+  const k2 = deriveKeyArgon2id(nfd, salt);
+  assert.deepEqual(k1, k2);
+  const legacy = deriveKeyArgon2id("test-passphrase-12", salt, { memory: MIN_ARGON2_MEMORY_KIB, passes: MIN_ARGON2_PASSES, parallelism: 1 });
+  assert.equal(legacy.length, 32);
+});
+
+test("Keyed-HMAC audit log hash chain verifies intact log and rejects tampering/deletion", () => {
+  const master = crypto.randomBytes(32);
+  const keys = deriveLayerKeys(master);
+  let entries = [];
+  entries = appendAuditEntry(entries, keys.AUDIT_HMAC, { eventType: "VAULT_INIT", vaultRevision: 1, ts: "2026-12-18T10:00:00.000Z", meta: { kdfMemoryKiB: 65536 } });
+  entries = appendAuditEntry(entries, keys.AUDIT_HMAC, { eventType: "RECORD_UPSERT", entityType: "Polisa", vaultRevision: 2, ts: "2026-12-18T10:05:00.000Z", meta: { action: "create" } });
+  assert.equal(verifyAuditChain(entries, keys.AUDIT_HMAC).valid, true);
+  assert.equal(verifyAuditChain(entries, keys.AUDIT_HMAC).count, 2);
+
+  const tampered = structuredClone(entries);
+  tampered[1].eventType = "POLICY_RENEW";
+  assert.equal(verifyAuditChain(tampered, keys.AUDIT_HMAC).valid, false);
+  assert.equal(verifyAuditChain([entries[1]], keys.AUDIT_HMAC).valid, false);
+  assert.equal(verifyAuditChain(entries, crypto.randomBytes(32)).valid, false);
+});

@@ -86,6 +86,12 @@
         </div>
       </div>
 
+      <div class="search-strip no-print">
+        <label for="global-search-input" class="small-hint" style="margin:0;">Szukaj w sejfie (Ctrl+K)</label>
+        <input id="global-search-input" type="search" placeholder="Szukaj po towarzystwie, nr rej., osobie lub ryzyku...">
+        <span id="global-search-count" class="badge muted hidden"></span>
+      </div>
+
       <nav class="subnav no-print" aria-label="Sekcje sejfu">
         <button id="tab-btn-policies" type="button" class="active-subtab" data-tab="policies">
           <span>Polisy</span>
@@ -126,8 +132,12 @@
               <label>Wybierz plik PDF, PNG lub JPG z polisy (maks. 10 MiB)
                 <input id="ocr-pdf-file" type="file" accept=".pdf,application/pdf,image/png,image/jpeg">
               </label>
+              <label>Hasło do PDF (opcjonalnie, używane tylko w pamięci RAM do odczytu)
+                <input id="ocr-pdf-password" type="password" autocomplete="off" placeholder="Zostaw puste, jeśli plik nie wymaga hasła">
+              </label>
               <div class="actions-row">
                 <button id="btn-run-ocr" type="button">Odczytaj PDF lokalnym OCR (0 AI) i wypełnij</button>
+                <button id="btn-open-photo-editor" type="button" class="secondary">Kadruj / obróć zdjęcie</button>
               </div>
             </div>
             <div id="ocr-feedback" class="ocr-result-box hidden"></div>
@@ -142,6 +152,31 @@
             <div class="actions-row">
               <button id="btn-toggle-new-policy" type="button">+ Nowa polisa (życie, zdrowie, dom, firma)</button>
               <button id="btn-toggle-new-vehicle-policy" type="button" class="secondary">+ Nowa polisa pojazdu (OC / AC)</button>
+              <button id="btn-open-aztec" type="button" class="secondary">Pojazd z kodu Aztec (DR)</button>
+              <button id="btn-open-csv-import" type="button" class="secondary">Importuj listę polis (CSV)</button>
+            </div>
+            <div id="aztec-panel" class="ocr-result-box hidden">
+              <p class="small-hint">Odczyt kodu Aztec z dowodu rejestracyjnego odbywa się w 100% lokalnie. Dane właściciela i PESEL są odrzucane — zapisujemy wyłącznie dane techniczne pojazdu.</p>
+              <label>Zdjęcie kodu Aztec z dowodu rejestracyjnego (PNG/JPG)
+                <input id="aztec-image-file" type="file" accept="image/png,image/jpeg">
+              </label>
+              <label>Albo wklej ciąg Base64 z czytnika kodów Aztec
+                <input id="aztec-b64-input" type="text" placeholder="Wklej odczytany Base64">
+              </label>
+              <div class="actions-row">
+                <button id="btn-decode-aztec" type="button">Odczytaj pojazd z kodu Aztec</button>
+              </div>
+            </div>
+            <div id="csv-import-panel" class="ocr-result-box hidden">
+              <p class="small-hint">Wczytaj lokalny plik CSV z listą polis (separator średnik lub przecinek, UTF-8). Najpierw zobaczysz podgląd bez zapisu.</p>
+              <label>Plik CSV z polisami (maks. 2 MiB, 500 wierszy)
+                <input id="csv-file-input" type="file" accept=".csv,text/csv">
+              </label>
+              <div class="actions-row">
+                <button id="btn-csv-preview" type="button" class="secondary">Pokaż podgląd CSV</button>
+                <button id="btn-csv-commit" type="button" disabled>Zapisz rozpoznane polisy</button>
+              </div>
+              <div id="csv-import-feedback"></div>
             </div>
           </section>
         </div>
@@ -368,6 +403,7 @@
                     <option value="CyfroweZycie">Konto w internecie lub chmura zdjęć</option>
                     <option value="MajatekFizyczny">Samochód, mieszkanie lub cenny sprzęt</option>
                     <option value="InstrukcjaDomowa">Jak obsłużyć dom, zwierzęta lub sprawy w pracy</option>
+                    <option value="Osoba">Bliska osoba lub zaufany kontakt (agent, notariusz, księgowa)</option>
                   </select>
                 </label>
                 <label>Rodzaj lub nazwa platformy
@@ -397,6 +433,7 @@
               <h3>Oszczędności, konta i dom w blokach</h3>
             </div>
             <p class="small-hint">Wszystkie zapisane sprawy spoza polis i pożyczek, ułożone tematycznie.</p>
+            <div id="contacts-overview"></div>
             <div id="records-overview"></div>
           </section>
         </div>
@@ -407,6 +444,13 @@
         <section class="panel">
           <h2>Na co warto zwrócić uwagę</h2>
           <p class="lead">Automatyczna lista pułapek prawnych i życiowych na podstawie Twoich wpisów — napisana bez urzędniczego żargonu.</p>
+          <div class="section-block" style="margin-bottom:1rem;">
+            <div class="section-block-head">
+              <h3>Oś terminów wygasania (90 / 30 / 7 dni)</h3>
+              <button id="btn-export-deadlines-ics" type="button" class="secondary">Pobierz kalendarz terminów (.ics)</button>
+            </div>
+            <div id="expiry-timeline"></div>
+          </div>
           <div id="audit-results"></div>
         </section>
       </div>
@@ -466,6 +510,7 @@
             <button id="btn-print-envelope" type="button" class="secondary">Drukuj / Zapisz PDF</button>
             <button id="btn-export-age" type="button">Pobierz zaszyfrowaną kopię (.age)</button>
             <button id="btn-export-ics" type="button" class="secondary">Dodaj przypomnienie do kalendarza (co pół roku)</button>
+            <button id="btn-export-brief" type="button" class="secondary">Eksportuj anonimowy brief portfela (JSON)</button>
           </div>
           <div id="export-status" class="alert hidden"></div>
 
@@ -492,6 +537,45 @@
       </div>
 
       <section id="print-envelope-area" class="panel hidden"></section>
+      <dialog id="renew-policy-dialog" class="modal-dialog no-print">
+        <form id="renew-policy-form" method="dialog">
+          <h3>Przedłuż / odnów polisę</h3>
+          <p class="small-hint" id="renew-policy-label">Poprzednia polisa zostanie zachowana w historii wersji.</p>
+          <div class="form-grid">
+            <label>Nowy początek ochrony
+              <input id="renew-start" type="date" required>
+            </label>
+            <label>Nowy koniec ochrony
+              <input id="renew-end" type="date" required>
+            </label>
+            <label>Nowa składka (zł)
+              <input id="renew-premium" type="number" min="0" step="0.01">
+            </label>
+            <label>Data wersji OWU
+              <input id="renew-owu-date" type="date">
+            </label>
+            <label>Symbol OWU
+              <input id="renew-owu-symbol" type="text" placeholder="np. OWU-2027">
+            </label>
+          </div>
+          <div class="actions-row">
+            <button id="btn-confirm-renew" type="submit">Zapisz nową wersję polisy</button>
+            <button id="btn-cancel-renew" type="button" class="secondary">Anuluj</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="photo-editor-dialog" class="modal-dialog no-print">
+        <h3>Obróć, wykadruj i popraw kontrast zdjęcia</h3>
+        <canvas id="photo-editor-canvas" style="max-width:100%; border:1px solid var(--border); border-radius:8px;"></canvas>
+        <div class="actions-row">
+          <button id="btn-photo-rot-left" type="button" class="secondary">Obróć 90° w lewo</button>
+          <button id="btn-photo-rot-right" type="button" class="secondary">Obróć 90° w prawo</button>
+          <button id="btn-photo-contrast" type="button" class="secondary">Podnieś kontrast</button>
+          <button id="btn-photo-crop" type="button" class="secondary">Przytnij ramkę 10%</button>
+          <button id="btn-photo-apply" type="button">Użyj poprawionego zdjęcia</button>
+          <button id="btn-photo-close" type="button" class="secondary">Zamknij</button>
+        </div>
+      </dialog>
     </section>
 
     <section id="crisis-view" class="hidden">

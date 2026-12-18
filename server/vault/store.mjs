@@ -8,14 +8,15 @@ import {
   deriveKeyArgon2id,
   deriveLayerKeys,
   encryptRecord,
-  MIN_ARGON2_MEMORY_KIB,
-  MIN_ARGON2_PARALLELISM,
-  MIN_ARGON2_PASSES,
+  DEFAULT_ARGON2_MEMORY_KIB,
+  DEFAULT_ARGON2_PARALLELISM,
+  DEFAULT_ARGON2_PASSES,
   splitRecovery2of2,
   splitRecovery2of3,
   unwrapKey,
   wrapKey,
 } from "./crypto.mjs";
+import { appendAuditEntry, verifyAuditChain } from "./audit-log.mjs";
 import { assertSafeVaultDir } from "./git-guard.mjs";
 import { rozpoznajTyp } from "./policy-ocr.mjs";
 import {
@@ -62,10 +63,31 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
     masterKey: null,
     layers: null,
     vaultRevision: 0,
+    auditSummary: { valid: true, count: 0, headHash: null, lastEventAt: null },
   };
 
   function metaPath(dir) {
     return path.join(dir, "vault.meta.json");
+  }
+
+  function auditPath(dir) {
+    return path.join(dir, "audit.chain.json");
+  }
+
+  async function readAuditEntries(dir) {
+    try {
+      return JSON.parse(await readFile(auditPath(dir), "utf8"));
+    } catch {
+      return [];
+    }
+  }
+
+  async function recordAudit(dir, eventType, entityType, vaultRevision, meta = {}) {
+    if (!state.layers?.AUDIT_HMAC) return;
+    const entries = await readAuditEntries(dir);
+    const next = appendAuditEntry(entries, state.layers.AUDIT_HMAC, { eventType, entityType, vaultRevision, ts: clock().toISOString(), meta });
+    await writeFile(auditPath(dir), JSON.stringify(next, null, 2), { encoding: "utf8", mode: 0o600 });
+    state.auditSummary = verifyAuditChain(next, state.layers.AUDIT_HMAC);
   }
 
   function recordsDir(dir) {
@@ -120,6 +142,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
       zeroBuffer(state.layers.B);
       zeroBuffer(state.layers.B9);
       zeroBuffer(state.layers.ART10);
+      zeroBuffer(state.layers.AUDIT_HMAC);
     }
     state.masterKey = null;
     state.layers = null;
@@ -153,9 +176,9 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
     const kdfParams = {
       alg: "argon2id",
       salt: salt.toString("base64"),
-      memory: MIN_ARGON2_MEMORY_KIB,
-      passes: MIN_ARGON2_PASSES,
-      parallelism: MIN_ARGON2_PARALLELISM,
+      memory: DEFAULT_ARGON2_MEMORY_KIB,
+      passes: DEFAULT_ARGON2_PASSES,
+      parallelism: DEFAULT_ARGON2_PARALLELISM,
     };
     const kek = deriveKeyArgon2id(passphrase, salt, kdfParams);
     const masterKey = crypto.randomBytes(32);
@@ -173,6 +196,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
     await writeMeta(safeDir, meta);
 
     setActiveKeys(masterKey, { unlockB9, vaultRevision: 1 });
+    await recordAudit(safeDir, "VAULT_INIT", null, 1, { kdfMemoryKiB: kdfParams.memory, kdfPasses: kdfParams.passes });
     return {
       vaultRevision: 1,
       recoveryKeyHex: recoveryKey.toString("hex"),
@@ -201,7 +225,8 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
       zeroBuffer(kek);
     }
     setActiveKeys(masterKey, { unlockB9, vaultRevision: meta.vaultRevision ?? 1 });
-    return { vaultRevision: state.vaultRevision, b9Unlocked: state.b9Unlocked };
+    state.auditSummary = verifyAuditChain(await readAuditEntries(safeDir), state.layers.AUDIT_HMAC);
+    return { vaultRevision: state.vaultRevision, b9Unlocked: state.b9Unlocked, auditSummary: state.auditSummary };
   }
 
   async function rotatePassphrase({ currentPassphrase, newPassphrase }) {
@@ -260,7 +285,8 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
       await writeMeta(safeDir, meta);
     }
     setActiveKeys(masterKey, { unlockB9, vaultRevision: meta.vaultRevision ?? 1 });
-    return { vaultRevision: state.vaultRevision, b9Unlocked: state.b9Unlocked };
+    state.auditSummary = verifyAuditChain(await readAuditEntries(safeDir), state.layers.AUDIT_HMAC);
+    return { vaultRevision: state.vaultRevision, b9Unlocked: state.b9Unlocked, auditSummary: state.auditSummary };
   }
 
   async function loadAllDecoded({ includeB9 = false } = {}) {
@@ -377,6 +403,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
 
     await writeEncryptedRecord(safeDir, fileId, entityType, fullRecord);
     const vaultRevision = await bumpRevision(safeDir);
+    await recordAudit(safeDir, "RECORD_UPSERT", entityType, vaultRevision, { action: existingItem ? "update" : "create" });
     return { record: fullRecord, vaultRevision };
   }
 
@@ -423,6 +450,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
     await writeEncryptedRecord(safeDir, prev._fileId, "Polisa", updatedPrev);
     await writeEncryptedRecord(safeDir, crypto.randomUUID(), "Polisa", nextPolicy);
     const vaultRevision = await bumpRevision(safeDir);
+    await recordAudit(safeDir, "POLICY_RENEW", "Polisa", vaultRevision, { continuity: nextPolicy.ciagloscOchrony });
     return { previousPolicy: updatedPrev, newPolicy: nextPolicy, vaultRevision };
   }
 
@@ -435,6 +463,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
       archivePassphrase,
       { exportedAt, logN },
     );
+    await recordAudit(await assertSafeVaultDir(vaultDir), "AGE_EXPORT", null, state.vaultRevision, { logN });
     return { ageBuffer, vaultRevision: state.vaultRevision, exportedAt };
   }
 
@@ -483,6 +512,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
       unlocked: state.unlocked,
       b9Unlocked: state.b9Unlocked,
       vaultRevision: state.vaultRevision,
+      auditSummary: state.auditSummary,
     };
   }
 

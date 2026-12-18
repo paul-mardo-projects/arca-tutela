@@ -745,6 +745,11 @@ function applyOcrProposalToForm(proposal) {
   }
 }
 
+function svgToDataImg(svgString, altText, size = 148) {
+  const b64 = uint8ArrayToBase64(new TextEncoder().encode(String(svgString)));
+  return el("img", { src: `data:image/svg+xml;base64,${b64}`, alt: altText, width: String(size), height: String(size) });
+}
+
 async function handleRunOcr() {
   const input = $("ocr-pdf-file");
   const file = input?.files?.[0];
@@ -757,16 +762,26 @@ async function handleRunOcr() {
     return;
   }
   try {
-    const fileBase64 = await fileToBase64(file);
-    const res = await api("/api/vault/ocr-pdf", {
-      method: "POST",
-      requireAuth: true,
-      body: {
-        filename: file.name,
-        mimeType: file.type || undefined,
-        fileBase64,
-      },
-    });
+    const fileBase64 = state.editedPhotoBase64 ?? (await fileToBase64(file));
+    const pwInput = $("ocr-pdf-password");
+    const password = pwInput?.value ?? "";
+    let res;
+    try {
+      res = await api("/api/vault/ocr-pdf", {
+        method: "POST",
+        requireAuth: true,
+        body: {
+          filename: file.name,
+          mimeType: state.editedPhotoMime ?? (file.type || undefined),
+          fileBase64,
+          ...(password ? { password } : {}),
+        },
+      });
+    } finally {
+      if (pwInput) pwInput.value = "";
+      state.editedPhotoBase64 = null;
+      state.editedPhotoMime = null;
+    }
     state.pendingAttachment = {
       filename: res.filename ?? file.name,
       mimeType: res.mimeType,
@@ -784,6 +799,8 @@ async function handleRunOcr() {
       el("div", { className: "actions-row", style: "margin-top:0; margin-bottom:.4rem;" }, [
         el("span", { className: "badge ok", text: `Tokeny AI: ${res.aiTokensUsed ?? 0}` }),
         el("span", { className: "badge", text: `Silnik: ${res.engineUsed ?? "lokalny"}` }),
+        el("span", { className: "badge", text: `Profil: ${res.profileId ?? "ogólny"}` }),
+        el("span", { className: "badge", text: `Pewność: ${res.confidence ?? "srednia"}` }),
       ]),
     );
     const OCR_LABELS = {
@@ -825,32 +842,63 @@ async function handleRunOcr() {
   }
 }
 
-async function handleRenewPolicy(policy) {
+function openRenewModal(policy) {
   if (state.demoMode) {
     setBanner("W trybie podglądu nie zapisujemy odnowień. Załóż swój sejf, aby zapisać zmiany.", "warn");
     return;
   }
+  state.renewTargetPolicy = policy;
+  const today = new Date().toISOString().slice(0, 10);
+  const nextYear = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
+  $("renew-policy-label").textContent = `Odnowienie: ${policy.ubezpieczycielNazwa ?? "polisa"} (${getProductLabel(policy.typProduktu)}). Poprzednia wersja zostanie zachowana w historii.`;
+  $("renew-start").value = policy.okres?.koniec ?? today;
+  $("renew-end").value = nextYear;
+  $("renew-premium").value = policy.skladka?.kwota ?? "";
+  $("renew-owu-date").value = today;
+  $("renew-owu-symbol").value = policy.owuSymbol ?? "";
+  const dlg = $("renew-policy-dialog");
+  if (dlg?.showModal) dlg.showModal();
+  else dlg?.classList.remove("hidden");
+}
+
+async function handleConfirmRenew(event) {
+  event.preventDefault();
+  const policy = state.renewTargetPolicy;
+  if (!policy) return;
   try {
-    const today = new Date().toISOString().slice(0, 10);
+    const start = $("renew-start").value;
+    const end = $("renew-end").value;
+    const premVal = Number($("renew-premium").value);
+    const owuDate = $("renew-owu-date").value || start;
+    const owuSymbol = $("renew-owu-symbol").value.trim();
     const res = await api("/api/vault/policies/renew", {
       method: "POST",
       requireAuth: true,
       body: {
         previousPolicyId: policy.id,
         newPolicyPatch: {
-          owuVersionDate: today,
-          newPolicyStartDate: today,
-          oldPolicyEndDate: today,
+          owuVersionDate: owuDate,
+          ...(owuSymbol ? { owuSymbol } : {}),
+          newPolicyStartDate: start,
+          oldPolicyEndDate: policy.okres?.koniec ?? start,
+          okres: { poczatek: start, koniec: end },
+          ...(Number.isFinite(premVal) && premVal > 0 ? { skladka: { kwota: premVal, czestotliwosc: policy.skladka?.czestotliwosc ?? "R" } } : {}),
         },
       },
     });
+    $("renew-policy-dialog")?.close?.();
+    state.renewTargetPolicy = null;
     state.vaultRevision = res.vaultRevision;
     state.expandedPolicyId = res.newPolicy.id;
-    setBanner(`Polisa została przedłużona na nowy okres (nowa wersja w aktywnych polisach).`);
+    setBanner("Polisa została przedłużona — stara wersja została zapisana w osi historii.");
     await refreshVaultState();
   } catch (err) {
     setBanner(err.message, "stop");
   }
+}
+
+function handleRenewPolicy(policy) {
+  openRenewModal(policy);
 }
 
 function renderPolicyDetailsDrawer(policy) {
@@ -859,6 +907,16 @@ function renderPolicyDetailsDrawer(policy) {
   const drawer = el("div", { className: "policy-details" });
 
   drawer.appendChild(el("h3", { text: "Szczegóły polisy i wpisane ryzyka" }));
+  if (policy.previousPolicyId || policy.renewedByPolicyId) {
+    const chainRow = el("div", { className: "actions-row", style: "margin-top:0; margin-bottom:.5rem;" });
+    if (policy.previousPolicyId) {
+      chainRow.appendChild(el("button", { type: "button", className: "secondary", text: "← Poprzednia wersja polisy", onClick: () => { state.expandedPolicyId = policy.previousPolicyId; renderPoliciesList(state.entities ?? {}); } }));
+    }
+    if (policy.renewedByPolicyId) {
+      chainRow.appendChild(el("button", { type: "button", className: "secondary", text: "Nowsza wersja polisy →", onClick: () => { state.expandedPolicyId = policy.renewedByPolicyId; renderPoliciesList(state.entities ?? {}); } }));
+    }
+    drawer.appendChild(chainRow);
+  }
   if (policy.owuVersionDate || policy.owuSymbol) {
     drawer.appendChild(
       el("p", {
@@ -1187,7 +1245,16 @@ function renderPoliciesList(entities) {
     return;
   }
 
-  const sorted = [...policies].sort((a, b) => (a.status === "aktywna" ? 0 : 1) - (b.status === "aktywna" ? 0 : 1));
+  const query = String(state.searchQuery ?? "").trim().toLowerCase();
+  const filtered = query
+    ? policies.filter((p) => JSON.stringify([p.ubezpieczycielNazwa, p.typProduktu, p.kategoriaProduktu, p.numerPolisy, p.pojazd?.nrRejestracyjny, p.pojazd?.markaModel, (p.zakres ?? []).map((z) => z.ryzyko)]).toLowerCase().includes(query))
+    : policies;
+  const countBadge = $("global-search-count");
+  if (countBadge) {
+    countBadge.textContent = query ? `Wyniki polis: ${filtered.length}` : "";
+    countBadge.classList.toggle("hidden", !query);
+  }
+  const sorted = [...filtered].sort((a, b) => (a.status === "aktywna" ? 0 : 1) - (b.status === "aktywna" ? 0 : 1));
   for (const sec of POLICY_SECTIONS) {
     const items = sorted.filter((p) => resolvePolicySectionId(p) === sec.id);
     if (items.length === 0) continue;
@@ -1207,7 +1274,32 @@ function renderPoliciesList(entities) {
   }
 }
 
+function renderExpiryTimeline(tl) {
+  const box = $("expiry-timeline");
+  if (!box) return;
+  clearNode(box);
+  if (!tl || !Array.isArray(tl.items) || tl.items.length === 0) {
+    box.appendChild(el("p", { className: "small-hint", text: "Brak wpisanych terminów wygasania (polisy, OC/AC, badania techniczne)." }));
+    return;
+  }
+  const c = tl.counts ?? {};
+  box.appendChild(
+    el("div", { className: "actions-row", style: "margin-top:0; margin-bottom:.6rem;" }, [
+      el("span", { className: c.overdue > 0 ? "badge warn" : "badge ok", text: `Po terminie: ${c.overdue ?? 0}` }),
+      el("span", { className: c.within7 > 0 ? "badge warn" : "badge", text: `Do 7 dni: ${c.within7 ?? 0}` }),
+      el("span", { className: "badge", text: `8–30 dni: ${c.within30 ?? 0}` }),
+      el("span", { className: "badge", text: `31–90 dni: ${c.within90 ?? 0}` }),
+    ]),
+  );
+  box.appendChild(
+    el("ul", { className: "list" }, tl.items.slice(0, 20).map((it) =>
+      el("li", { text: `${it.date} (${it.daysLeft < 0 ? `${Math.abs(it.daysLeft)} dni po terminie` : `za ${it.daysLeft} dni`}) — ${it.detailLabel}` }),
+    )),
+  );
+}
+
 function renderAuditResults(audit) {
+  renderExpiryTimeline(audit?.expiryTimeline);
   const box = $("audit-results");
   clearNode(box);
   const findings = [];
@@ -1389,6 +1481,17 @@ function renderLoansSection(entities) {
 }
 
 function renderRecordsOverview(entities) {
+  const contactsBox = $("contacts-overview");
+  if (contactsBox) {
+    clearNode(contactsBox);
+    const people = entities.Osoba ?? [];
+    if (people.length > 0) {
+      contactsBox.appendChild(el("h4", { text: `Kartoteka osób i zaufanych kontaktów (${people.length})` }));
+      contactsBox.appendChild(
+        el("ul", { className: "list" }, people.map((p) => el("li", { text: `${p.etykieta ?? p.imie ?? "Osoba"} — ${p.relacja ?? p.kategoriaKontaktu ?? "kontakt"}${p.telefonAwaryjny ? ` (tel.: ${p.telefonAwaryjny})` : ""}` }))),
+      );
+    }
+  }
   const box = $("records-overview");
   clearNode(box);
 
@@ -1748,6 +1851,123 @@ async function handleSavePolicy(event) {
   }
 }
 
+async function handleDecodeAztec() {
+  try {
+    let payloadBase64 = $("aztec-b64-input").value.trim();
+    const file = $("aztec-image-file")?.files?.[0];
+    if (!payloadBase64 && file) {
+      if ("BarcodeDetector" in window) {
+        const detector = new window.BarcodeDetector({ formats: ["aztec"] });
+        const bmp = await createImageBitmap(file);
+        const codes = await detector.detect(bmp);
+        payloadBase64 = codes?.[0]?.rawValue ?? "";
+      }
+      if (!payloadBase64) {
+        const imageBase64 = await fileToBase64(file);
+        const resImg = await api("/api/vault/decode-aztec", { method: "POST", requireAuth: true, body: { imageBase64, mimeType: file.type || "image/png" } });
+        applyVehicleFromAztec(resImg.pojazd);
+        return;
+      }
+    }
+    const res = await api("/api/vault/decode-aztec", { method: "POST", requireAuth: true, body: { payloadBase64 } });
+    applyVehicleFromAztec(res.pojazd);
+  } catch (err) {
+    setBanner(err.message, "stop");
+  }
+}
+
+function applyVehicleFromAztec(pojazd) {
+  if (!pojazd) return;
+  state.showNewPolicyForm = true;
+  $("new-policy-panel").classList.remove("hidden");
+  $("pol-kategoria").value = "komunikacyjne";
+  syncProductFromCategory();
+  $("pol-type").value = "komunikacyjne";
+  syncPolicyDefaultsFromProduct();
+  if (pojazd.markaModel) $("pol-veh-model").value = pojazd.markaModel;
+  if (pojazd.nrRejestracyjny) $("pol-veh-plate").value = pojazd.nrRejestracyjny;
+  if (pojazd.rokProdukcji) $("pol-veh-year").value = String(pojazd.rokProdukcji);
+  if (pojazd.vin) $("pol-veh-vin").value = pojazd.vin;
+  setBanner("Odczytano dane techniczne pojazdu z kodu Aztec (dane właściciela odrzucone). Sprawdź pola i zapisz polisę.");
+}
+
+async function handleCsvImport(dryRun) {
+  const file = $("csv-file-input")?.files?.[0];
+  if (!file) { setBanner("Wybierz plik CSV z polisami.", "warn"); return; }
+  try {
+    const csvText = await file.text();
+    const res = await api("/api/vault/import-csv", { method: "POST", requireAuth: true, body: { csvText, dryRun } });
+    const box = $("csv-import-feedback");
+    clearNode(box);
+    if (dryRun) {
+      box.appendChild(el("p", { className: "small-hint", text: `Rozpoznano ${res.count} polis (błędów: ${res.errors.length}, uwag: ${res.warnings.length}).` }));
+      for (const e of res.errors.slice(0, 5)) box.appendChild(el("p", { className: "small-hint", style: "color:#8a1d1d;", text: `Wiersz ${e.row}: ${e.message}` }));
+      $("btn-csv-commit").disabled = res.count === 0;
+    } else {
+      box.appendChild(el("p", { className: "small-hint", text: `Zapisano ${res.importedCount} polis do sejfu.` }));
+      $("btn-csv-commit").disabled = true;
+      await refreshVaultState();
+    }
+  } catch (err) {
+    setBanner(err.message, "stop");
+  }
+}
+
+async function handleExportDeadlinesIcs() {
+  try {
+    const res = await api("/api/export/deadlines-ics", { method: "POST", requireAuth: true, body: { includeDetails: false } });
+    downloadBlob(res.filename, res.ics, "text/calendar");
+    setBanner(`Pobrano kalendarz terminów (${res.count} pozycji, bez danych osobowych).`);
+  } catch (err) {
+    setBanner(err.message, "stop");
+  }
+}
+
+async function handleExportBriefV1() {
+  try {
+    const res = await api("/api/export/brief-v1", { method: "POST", requireAuth: true, body: {} });
+    downloadBlob("arca-brief-v1.json", JSON.stringify(res, null, 2), "application/json");
+    setBanner(`Wyeksportowano anonimowy brief portfela (${res.policies.length} polis, zero danych osobowych).`);
+  } catch (err) {
+    setBanner(err.message, "stop");
+  }
+}
+
+async function openPhotoEditor() {
+  const file = $("ocr-pdf-file")?.files?.[0];
+  if (!file || !file.type.startsWith("image/")) {
+    setBanner("Wybierz najpierw plik zdjęcia (PNG lub JPG), aby je obrócić lub przyciąć.", "warn");
+    return;
+  }
+  const bmp = await createImageBitmap(file);
+  state.photoBitmap = bmp;
+  state.photoAngle = 0;
+  state.photoContrast = false;
+  state.photoCropPct = 0;
+  renderPhotoEditorCanvas();
+  $("photo-editor-dialog")?.showModal?.();
+}
+
+function renderPhotoEditorCanvas() {
+  const canvas = $("photo-editor-canvas");
+  const bmp = state.photoBitmap;
+  if (!canvas || !bmp) return;
+  const rot = ((state.photoAngle ?? 0) % 360 + 360) % 360;
+  const crop = state.photoCropPct ?? 0;
+  const sx = Math.round(bmp.width * crop);
+  const sy = Math.round(bmp.height * crop);
+  const sw = Math.max(10, Math.round(bmp.width * (1 - 2 * crop)));
+  const sh = Math.max(10, Math.round(bmp.height * (1 - 2 * crop)));
+  const swap = rot === 90 || rot === 270;
+  canvas.width = swap ? sh : sw;
+  canvas.height = swap ? sw : sh;
+  const ctx = canvas.getContext("2d");
+  ctx.filter = state.photoContrast ? "contrast(1.45) grayscale(1)" : "none";
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((rot * Math.PI) / 180);
+  ctx.drawImage(bmp, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
+}
+
 async function handleSaveExtraRecord(event) {
   event.preventDefault();
   if (state.demoMode) {
@@ -1763,7 +1983,9 @@ async function handleSaveExtraRecord(event) {
     const contact = $("extra-contact").value.trim();
 
     let record;
-    if (entityType === "CyfroweZycie") {
+    if (entityType === "Osoba") {
+    record = { etykieta: title, relacja: category || "kontakt", kategoriaKontaktu: category || "rodzina", telefonAwaryjny: detail || undefined, poziomTeczki: "L1" };
+  } else if (entityType === "CyfroweZycie") {
       record = {
         kategoria: "konto",
         platforma: cat || "inne",
@@ -1988,6 +2210,10 @@ async function handlePreviewEnvelope() {
       body: { level },
     });
     renderEnvelopeProjection(res.projection);
+    if (res.qrSvg) {
+      const qrWrap = el("div", { className: "qr-card" }, [svgToDataImg(res.qrSvg, "Kod QR karty alarmowej L0", 132), el("span", { className: "small-hint", text: "Kod QR karty L0 (zero haseł)" })]);
+      $("print-envelope-area")?.appendChild(qrWrap);
+    }
     return true;
   } catch (err) {
     setBanner(err.message, "stop");
@@ -2131,7 +2357,13 @@ async function handleShamirSplit() {
       el(
         "ul",
         { className: "list" },
-        (res.shares ?? []).map((s) => el("li", { className: "mono", text: s })),
+        (res.shares ?? []).map((s, idx) => {
+          const qr = res.shareQrSvgs?.[idx];
+          return el("li", {}, [
+            el("div", { className: "mono", text: `Udział ${idx + 1}: ${s}` }),
+            ...(qr ? [el("div", { className: "qr-card" }, [svgToDataImg(qr, `QR udziału ${idx + 1}`, 120), el("span", { className: "small-hint", text: `Osobna kartka dla osoby nr ${idx + 1}` })])] : []),
+          ]);
+        }),
       ),
     );
     out.classList.remove("hidden");
@@ -2262,6 +2494,38 @@ async function bootstrap() {
   });
 
   $("btn-run-ocr").addEventListener("click", handleRunOcr);
+  $("btn-open-aztec").addEventListener("click", () => $("aztec-panel").classList.toggle("hidden"));
+  $("btn-decode-aztec").addEventListener("click", handleDecodeAztec);
+  $("btn-open-csv-import").addEventListener("click", () => $("csv-import-panel").classList.toggle("hidden"));
+  $("btn-csv-preview").addEventListener("click", () => handleCsvImport(true));
+  $("btn-csv-commit").addEventListener("click", () => handleCsvImport(false));
+  $("btn-export-deadlines-ics").addEventListener("click", handleExportDeadlinesIcs);
+  $("btn-export-brief").addEventListener("click", handleExportBriefV1);
+  $("renew-policy-form").addEventListener("submit", handleConfirmRenew);
+  $("btn-cancel-renew").addEventListener("click", () => $("renew-policy-dialog")?.close?.());
+  $("btn-open-photo-editor").addEventListener("click", openPhotoEditor);
+  $("btn-photo-rot-left").addEventListener("click", () => { state.photoAngle = (state.photoAngle ?? 0) - 90; renderPhotoEditorCanvas(); });
+  $("btn-photo-rot-right").addEventListener("click", () => { state.photoAngle = (state.photoAngle ?? 0) + 90; renderPhotoEditorCanvas(); });
+  $("btn-photo-contrast").addEventListener("click", () => { state.photoContrast = !state.photoContrast; renderPhotoEditorCanvas(); });
+  $("btn-photo-crop").addEventListener("click", () => { state.photoCropPct = Math.min(0.25, (state.photoCropPct ?? 0) + 0.05); renderPhotoEditorCanvas(); });
+  $("btn-photo-apply").addEventListener("click", () => {
+    const canvas = $("photo-editor-canvas");
+    if (canvas) {
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+      state.editedPhotoBase64 = dataUrl.replace(/^data:[^;]+;base64,/, "");
+      state.editedPhotoMime = "image/jpeg";
+      setBanner("Poprawione zdjęcie gotowe — kliknij teraz „Odczytaj PDF lokalnym OCR”.");
+    }
+    $("photo-editor-dialog")?.close?.();
+  });
+  $("btn-photo-close").addEventListener("click", () => $("photo-editor-dialog")?.close?.());
+  $("global-search-input")?.addEventListener("input", (ev) => { state.searchQuery = ev.target.value; if (state.entities) renderPoliciesList(state.entities); });
+  window.addEventListener("keydown", (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+      ev.preventDefault();
+      $("global-search-input")?.focus();
+    }
+  });
   $("pol-kategoria").addEventListener("change", syncProductFromCategory);
   $("pol-type").addEventListener("change", syncPolicyDefaultsFromProduct);
   $("pol-forma").addEventListener("change", toggleBankCessionBox);

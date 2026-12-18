@@ -438,3 +438,37 @@ button:disabled { opacity: .65; cursor: not-allowed; }
   body { background: #fff; }
   .tile, .panel, .crisis-card, .policy-card { border: 1px solid #000; box-shadow: none; break-inside: avoid; }
 }
+
+.search-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: center;
+  margin-bottom: .75rem;
+}
+.search-strip input[type="search"] {
+  flex: 1 1 260px;
+}
+.modal-dialog {
+  max-width: 680px;
+  width: 94vw;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.25rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+.modal-dialog::backdrop {
+  background: rgba(15, 23, 42, .45);
+}
+.qr-card {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .35rem;
+  padding: .65rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  margin: .35rem;
+}
