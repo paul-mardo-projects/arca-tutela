@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
+import { decryptPdfBufferInRam, isPdfEncrypted } from "./pdf-decrypt.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -432,27 +433,85 @@ export function extractPdfTextNative(pdfBuffer) {
  * Never makes network calls or executes shell interpolation.
  * @param {{ buffer: Buffer, filename?: string, mimeType?: string }} input
  */
-export async function extractDocumentText({ buffer, filename = "polisa.pdf", mimeType } = {}) {
+export async function extractDocumentText({ buffer, filename = "polisa.pdf", mimeType, password = "" } = {}) {
   const actualMime = rozpoznajTyp(buffer, mimeType);
   const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
+  const cleanPassword = typeof password === "string" ? password : "";
 
   if (actualMime === "application/pdf") {
-    odrzucZaszyfrowanyPdf(buffer);
+    let workingBuffer = buffer;
+    let decryptedInRamAlg = null;
+
+    if (isPdfEncrypted(buffer)) {
+      if (!cleanPassword) {
+        odrzucZaszyfrowanyPdf(buffer);
+      }
+      const dec = decryptPdfBufferInRam(buffer, cleanPassword);
+      if (dec.ok) {
+        workingBuffer = dec.buffer;
+        decryptedInRamAlg = dec.algorithm;
+        const ramText = extractPdfTextNative(workingBuffer);
+        if (ramText.replace(/\s+/g, "").length >= 20) {
+          return {
+            status: "OK",
+            mimeType: actualMime,
+            filename: path.basename(String(filename)),
+            sha256,
+            sizeBytes: buffer.length,
+            engineUsed: decryptedInRamAlg,
+            aiTokensUsed: 0,
+            warnings: wykryjWstrzykniecie(ramText),
+            text: ramText,
+          };
+        }
+      } else if (dec.code === "DOCUMENT_PASSWORD_INVALID") {
+        throw new OcrPolicyError(
+          "DOCUMENT_PASSWORD_INVALID",
+          "Podane hasło do pliku PDF jest nieprawidłowe.",
+          422,
+        );
+      }
+    }
+
     const tmpDir = await mkdtemp(path.join(os.tmpdir(), "arcatutela-ocr-"));
     try {
       const pdfPath = path.join(tmpDir, "document.pdf");
-      await writeFile(pdfPath, buffer, { mode: 0o600 });
+      await writeFile(pdfPath, workingBuffer, { mode: 0o600 });
 
-      const pdftotextRes = await runToolSafe("pdftotext", ["-layout", "-enc", "UTF-8", pdfPath, "-"], tmpDir);
+      const pdftotextArgs =
+        isPdfEncrypted(buffer) && !decryptedInRamAlg && cleanPassword
+          ? ["-upw", cleanPassword, "-layout", "-enc", "UTF-8", pdfPath, "-"]
+          : ["-layout", "-enc", "UTF-8", pdfPath, "-"];
+      const pdftotextRes = await runToolSafe("pdftotext", pdftotextArgs, tmpDir);
       let text = "";
-      let engineUsed = "native-pdf-zlib";
+      let engineUsed = decryptedInRamAlg ?? "native-pdf-zlib";
 
       if (pdftotextRes.ok && pdftotextRes.stdout.trim().length > 0) {
         text = pdftotextRes.stdout.trim().slice(0, MAX_EXTRACTED_CHARS);
-        engineUsed = "local-pdftotext";
+        engineUsed = decryptedInRamAlg ? `${decryptedInRamAlg}+pdftotext` : "local-pdftotext";
+      } else if (isPdfEncrypted(buffer) && !decryptedInRamAlg && cleanPassword) {
+        const qpdfOut = path.join(tmpDir, "unlocked.pdf");
+        const pwFile = path.join(tmpDir, ".pw");
+        await writeFile(pwFile, cleanPassword, { mode: 0o600 });
+        try {
+          const qpdfRes = await runToolSafe("qpdf", [`--password-file=${pwFile}`, "--decrypt", pdfPath, qpdfOut], tmpDir);
+          if (qpdfRes.ok) {
+            const unlockedBytes = await readFile(qpdfOut);
+            text = extractPdfTextNative(unlockedBytes);
+            engineUsed = "local-qpdf+native";
+          } else {
+            throw new OcrPolicyError(
+              "DOCUMENT_ENCRYPTED_UNSUPPORTED",
+              "Ten PDF używa szyfrowania nieobsługiwanego lokalnie bez narzędzi systemowych qpdf/pdftotext.",
+              422,
+            );
+          }
+        } finally {
+          await rm(pwFile, { force: true });
+        }
       } else {
-        text = extractPdfTextNative(buffer);
-        engineUsed = "native-pdf-zlib";
+        text = extractPdfTextNative(workingBuffer);
+        engineUsed = decryptedInRamAlg ?? "native-pdf-zlib";
       }
 
       if (text.replace(/\s+/g, "").length >= 20) {
@@ -469,30 +528,34 @@ export async function extractDocumentText({ buffer, filename = "polisa.pdf", mim
         };
       }
 
-      // Scanned PDF fallback: rasterize + tesseract locally if binaries exist
-      const prefix = path.join(tmpDir, "page");
-      const ppmRes = await runToolSafe("pdftoppm", ["-png", "-r", "200", "-f", "1", "-l", "10", pdfPath, prefix], tmpDir);
-      if (ppmRes.ok) {
-        const files = (await readdir(tmpDir)).filter((f) => f.startsWith("page") && f.endsWith(".png")).sort();
+      // Scanned PDF fallback: 150 DPI first, retry at 300 DPI for fine print
+      let bestOcrText = "";
+      for (const [dpi, lastPage] of [[150, "10"], [300, "5"]]) {
+        const prefix = path.join(tmpDir, `page${dpi}`);
+        const ppmRes = await runToolSafe("pdftoppm", ["-png", "-r", String(dpi), "-f", "1", "-l", lastPage, pdfPath, prefix], tmpDir);
+        if (!ppmRes.ok) break;
+        const files = (await readdir(tmpDir)).filter((f) => f.startsWith(`page${dpi}`) && f.endsWith(".png")).sort();
         const ocrParts = [];
         for (const imgFile of files) {
           const tess = await runToolSafe("tesseract", [path.join(tmpDir, imgFile), "stdout", "-l", "pol+eng", "--psm", "3"], tmpDir);
           if (tess.ok && tess.stdout.trim()) ocrParts.push(tess.stdout.trim());
         }
         const ocrText = ocrParts.join("\n").slice(0, MAX_EXTRACTED_CHARS).trim();
-        if (ocrText.length > 0) {
-          return {
-            status: "OK",
-            mimeType: actualMime,
-            filename: path.basename(String(filename)),
-            sha256,
-            sizeBytes: buffer.length,
-            engineUsed: "local-tesseract",
-            aiTokensUsed: 0,
-            warnings: wykryjWstrzykniecie(ocrText),
-            text: ocrText,
-          };
-        }
+        if (ocrText.length > bestOcrText.length) bestOcrText = ocrText;
+        if (bestOcrText.length >= 80) break;
+      }
+      if (bestOcrText.length > 0) {
+        return {
+          status: "OK",
+          mimeType: actualMime,
+          filename: path.basename(String(filename)),
+          sha256,
+          sizeBytes: buffer.length,
+          engineUsed: "local-tesseract",
+          aiTokensUsed: 0,
+          warnings: wykryjWstrzykniecie(bestOcrText),
+          text: bestOcrText,
+        };
       }
 
       return {
