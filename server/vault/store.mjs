@@ -8,14 +8,15 @@ import {
   deriveKeyArgon2id,
   deriveLayerKeys,
   encryptRecord,
-  MIN_ARGON2_MEMORY_KIB,
-  MIN_ARGON2_PARALLELISM,
-  MIN_ARGON2_PASSES,
+  DEFAULT_ARGON2_MEMORY_KIB,
+  DEFAULT_ARGON2_PARALLELISM,
+  DEFAULT_ARGON2_PASSES,
   splitRecovery2of2,
   splitRecovery2of3,
   unwrapKey,
   wrapKey,
 } from "./crypto.mjs";
+import { appendAuditEntry, verifyAuditChain } from "./audit-log.mjs";
 import { assertSafeVaultDir } from "./git-guard.mjs";
 import { rozpoznajTyp } from "./policy-ocr.mjs";
 import {
@@ -62,10 +63,31 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
     masterKey: null,
     layers: null,
     vaultRevision: 0,
+    auditSummary: { valid: true, count: 0, headHash: null, lastEventAt: null },
   };
 
   function metaPath(dir) {
     return path.join(dir, "vault.meta.json");
+  }
+
+  function auditPath(dir) {
+    return path.join(dir, "audit.chain.json");
+  }
+
+  async function readAuditEntries(dir) {
+    try {
+      return JSON.parse(await readFile(auditPath(dir), "utf8"));
+    } catch {
+      return [];
+    }
+  }
+
+  async function recordAudit(dir, eventType, entityType, vaultRevision, meta = {}) {
+    if (!state.layers?.AUDIT_HMAC) return;
+    const entries = await readAuditEntries(dir);
+    const next = appendAuditEntry(entries, state.layers.AUDIT_HMAC, { eventType, entityType, vaultRevision, ts: clock().toISOString(), meta });
+    await writeFile(auditPath(dir), JSON.stringify(next, null, 2), { encoding: "utf8", mode: 0o600 });
+    state.auditSummary = verifyAuditChain(next, state.layers.AUDIT_HMAC);
   }
 
   function recordsDir(dir) {
@@ -120,6 +142,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
       zeroBuffer(state.layers.B);
       zeroBuffer(state.layers.B9);
       zeroBuffer(state.layers.ART10);
+      zeroBuffer(state.layers.AUDIT_HMAC);
     }
     state.masterKey = null;
     state.layers = null;
@@ -153,9 +176,9 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
     const kdfParams = {
       alg: "argon2id",
       salt: salt.toString("base64"),
-      memory: MIN_ARGON2_MEMORY_KIB,
-      passes: MIN_ARGON2_PASSES,
-      parallelism: MIN_ARGON2_PARALLELISM,
+      memory: DEFAULT_ARGON2_MEMORY_KIB,
+      passes: DEFAULT_ARGON2_PASSES,
+      parallelism: DEFAULT_ARGON2_PARALLELISM,
     };
     const kek = deriveKeyArgon2id(passphrase, salt, kdfParams);
     const masterKey = crypto.randomBytes(32);
@@ -173,6 +196,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
     await writeMeta(safeDir, meta);
 
     setActiveKeys(masterKey, { unlockB9, vaultRevision: 1 });
+    await recordAudit(safeDir, "VAULT_INIT", null, 1, { kdfMemoryKiB: kdfParams.memory, kdfPasses: kdfParams.passes });
     return {
       vaultRevision: 1,
       recoveryKeyHex: recoveryKey.toString("hex"),

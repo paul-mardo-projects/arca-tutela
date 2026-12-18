@@ -4,11 +4,16 @@ import crypto from "node:crypto";
 export const MIN_ARGON2_MEMORY_KIB = 19_456;
 export const MIN_ARGON2_PASSES = 2;
 export const MIN_ARGON2_PARALLELISM = 1;
+/** Recommended default profile for newly initialized vaults (backward compatible with MIN_ARGON2_*). */
+export const DEFAULT_ARGON2_MEMORY_KIB = 65_536;
+export const DEFAULT_ARGON2_PASSES = 3;
+export const DEFAULT_ARGON2_PARALLELISM = 1;
 export const SUBKEY_INFOS = Object.freeze({
   A: "arca-tutela/v1/layer-A",
   B: "arca-tutela/v1/layer-B",
   B9: "arca-tutela/v1/layer-B9",
   ART10: "arca-tutela/v1/layer-ART10",
+  AUDIT_HMAC: "arca-tutela/v1/audit-hmac",
 });
 
 /** Error thrown for cryptographic validation, KDF policy, or AEAD integrity failures. */
@@ -29,9 +34,9 @@ export class CryptoPolicyError extends Error {
  * @returns {Buffer}
  */
 export function deriveKeyArgon2id(passphrase, salt16, params = {}) {
-  const memory = params.memory ?? MIN_ARGON2_MEMORY_KIB;
-  const passes = params.passes ?? MIN_ARGON2_PASSES;
-  const parallelism = params.parallelism ?? MIN_ARGON2_PARALLELISM;
+  const memory = params.memory ?? DEFAULT_ARGON2_MEMORY_KIB;
+  const passes = params.passes ?? DEFAULT_ARGON2_PASSES;
+  const parallelism = params.parallelism ?? DEFAULT_ARGON2_PARALLELISM;
 
   if (!Number.isSafeInteger(memory) || memory < MIN_ARGON2_MEMORY_KIB) {
     throw new CryptoPolicyError("KDF_TOO_WEAK", `Argon2id memory (${memory} KiB) jest poniżej minimum OWASP (${MIN_ARGON2_MEMORY_KIB} KiB).`);
@@ -46,7 +51,7 @@ export function deriveKeyArgon2id(passphrase, salt16, params = {}) {
     throw new CryptoPolicyError("INVALID_SALT", "Sól Argon2id musi mieć co najmniej 16 bajtów.");
   }
 
-  const msg = Buffer.isBuffer(passphrase) ? passphrase : Buffer.from(String(passphrase), "utf8");
+  const msg = Buffer.isBuffer(passphrase) ? passphrase : Buffer.from(String(passphrase).normalize("NFKC"), "utf8");
   return crypto.argon2Sync("argon2id", {
     message: msg,
     nonce: salt16,
@@ -71,6 +76,7 @@ export function deriveLayerKeys(masterKey) {
     B: Buffer.from(crypto.hkdfSync("sha256", masterKey, Buffer.alloc(0), Buffer.from(SUBKEY_INFOS.B, "utf8"), 32)),
     B9: Buffer.from(crypto.hkdfSync("sha256", masterKey, Buffer.alloc(0), Buffer.from(SUBKEY_INFOS.B9, "utf8"), 32)),
     ART10: Buffer.from(crypto.hkdfSync("sha256", masterKey, Buffer.alloc(0), Buffer.from(SUBKEY_INFOS.ART10, "utf8"), 32)),
+    AUDIT_HMAC: Buffer.from(crypto.hkdfSync("sha256", masterKey, Buffer.alloc(0), Buffer.from(SUBKEY_INFOS.AUDIT_HMAC, "utf8"), 32)),
   };
 }
 
