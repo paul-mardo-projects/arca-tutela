@@ -468,6 +468,7 @@ export function createArcaTutelaApp({
           demoMode: Boolean(demoSession),
           b9Unlocked: Boolean(st.b9Unlocked),
           vaultRevision: demoSession ? demoSession.vaultRevision : st.vaultRevision,
+          auditSummary: demoSession ? { valid: true, count: 0, headHash: null, lastEventAt: null } : (st.auditSummary ?? null),
           entities,
         });
       }

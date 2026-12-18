@@ -225,7 +225,8 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
       zeroBuffer(kek);
     }
     setActiveKeys(masterKey, { unlockB9, vaultRevision: meta.vaultRevision ?? 1 });
-    return { vaultRevision: state.vaultRevision, b9Unlocked: state.b9Unlocked };
+    state.auditSummary = verifyAuditChain(await readAuditEntries(safeDir), state.layers.AUDIT_HMAC);
+    return { vaultRevision: state.vaultRevision, b9Unlocked: state.b9Unlocked, auditSummary: state.auditSummary };
   }
 
   async function rotatePassphrase({ currentPassphrase, newPassphrase }) {
@@ -284,7 +285,8 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
       await writeMeta(safeDir, meta);
     }
     setActiveKeys(masterKey, { unlockB9, vaultRevision: meta.vaultRevision ?? 1 });
-    return { vaultRevision: state.vaultRevision, b9Unlocked: state.b9Unlocked };
+    state.auditSummary = verifyAuditChain(await readAuditEntries(safeDir), state.layers.AUDIT_HMAC);
+    return { vaultRevision: state.vaultRevision, b9Unlocked: state.b9Unlocked, auditSummary: state.auditSummary };
   }
 
   async function loadAllDecoded({ includeB9 = false } = {}) {
@@ -401,6 +403,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
 
     await writeEncryptedRecord(safeDir, fileId, entityType, fullRecord);
     const vaultRevision = await bumpRevision(safeDir);
+    await recordAudit(safeDir, "RECORD_UPSERT", entityType, vaultRevision, { action: existingItem ? "update" : "create" });
     return { record: fullRecord, vaultRevision };
   }
 
@@ -447,6 +450,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
     await writeEncryptedRecord(safeDir, prev._fileId, "Polisa", updatedPrev);
     await writeEncryptedRecord(safeDir, crypto.randomUUID(), "Polisa", nextPolicy);
     const vaultRevision = await bumpRevision(safeDir);
+    await recordAudit(safeDir, "POLICY_RENEW", "Polisa", vaultRevision, { continuity: nextPolicy.ciagloscOchrony });
     return { previousPolicy: updatedPrev, newPolicy: nextPolicy, vaultRevision };
   }
 
@@ -459,6 +463,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
       archivePassphrase,
       { exportedAt, logN },
     );
+    await recordAudit(await assertSafeVaultDir(vaultDir), "AGE_EXPORT", null, state.vaultRevision, { logN });
     return { ageBuffer, vaultRevision: state.vaultRevision, exportedAt };
   }
 
@@ -507,6 +512,7 @@ export function createVaultStore({ vaultDir, clock = () => new Date() }) {
       unlocked: state.unlocked,
       b9Unlocked: state.b9Unlocked,
       vaultRevision: state.vaultRevision,
+      auditSummary: state.auditSummary,
     };
   }
 
