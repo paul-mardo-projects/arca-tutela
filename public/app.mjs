@@ -1,3 +1,7 @@
+import { PADLOCK_DIAL_ITEMS, createPadlockShader } from "./padlock-shader.mjs";
+
+let padlockController = null;
+
 const DEFAULT_RISKS = [
   { id: "zgon", label: "Zgon (śmierć)", defaultCurrency: "PLN", defaultPayout: "jednorazowe", hint: "Wypłata dla bliskich na wypadek śmierci" },
   { id: "uszczerbek", label: "Trwały uszczerbek na zdrowiu", defaultCurrency: "PLN", defaultPayout: "jednorazowe", hint: "Świadczenie po wypadku (np. procent od sumy)" },
@@ -135,6 +139,9 @@ const state = {
   showNewPolicyForm: false,
   draftRisks: [],
   pendingAttachment: null,
+  showPadlockHub: false,
+  selectedDialDigit: "1",
+  pendingDialTarget: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -306,14 +313,122 @@ function switchSubTab(tabName) {
   }
 }
 
+function updatePadlockSelectionCaption(item, customNote = null) {
+  const box = $("padlock-selection");
+  if (!box || !item) return;
+  clearNode(box);
+  const badge = el("span", {
+    className: item.action === "soon" ? "badge warn" : "badge ok",
+    text: item.digit,
+  });
+  const title = el("strong", { text: item.label });
+  const desc = el("span", {
+    className: "small-hint",
+    text: customNote || item.hint,
+  });
+  box.appendChild(badge);
+  box.appendChild(title);
+  box.appendChild(desc);
+}
+
+function selectPadlockItem(item, { activate = true } = {}) {
+  const idx = PADLOCK_DIAL_ITEMS.findIndex((entry) => entry.digit === item.digit);
+  if (idx < 0) return;
+  state.selectedDialDigit = item.digit;
+  for (const btn of document.querySelectorAll("#padlock-dial .dial-btn")) {
+    const selected = btn.dataset.digit === item.digit;
+    btn.classList.toggle("is-selected", selected);
+    btn.setAttribute("aria-pressed", selected ? "true" : "false");
+  }
+  padlockController?.setDigitIndex(idx);
+
+  if (!activate) {
+    updatePadlockSelectionCaption(item);
+    return;
+  }
+
+  if (item.action === "soon") {
+    updatePadlockSelectionCaption(item);
+    setBanner("Nowe funkcjonalności wkrótce — pracujemy nad kolejnymi modułami sejfu.", "info");
+    return;
+  }
+
+  if (item.action === "demo") {
+    state.showPadlockHub = false;
+    handleRunDemo();
+    return;
+  }
+
+  if (state.sessionToken) {
+    state.showPadlockHub = false;
+    state.mode = item.mode || "prepare";
+    if (item.tab) state.activeTab = item.tab;
+    updateViewVisibility();
+    if (state.mode === "crisis") loadCrisisTimeline();
+    return;
+  }
+
+  state.pendingDialTarget = { mode: item.mode || "prepare", tab: item.tab || null, label: item.label };
+  updatePadlockSelectionCaption(
+    item,
+    `${item.hint} — wpisz hasło poniżej, aby przejść bezpośrednio do tej sekcji.`,
+  );
+  $("unlock-pass")?.focus?.();
+}
+
+function renderPadlockDial() {
+  const dial = $("padlock-dial");
+  if (!dial) return;
+  clearNode(dial);
+  const total = PADLOCK_DIAL_ITEMS.length;
+  const radiusX = 43.5;
+  const radiusY = 43.5;
+
+  PADLOCK_DIAL_ITEMS.forEach((item, index) => {
+    const angle = -Math.PI / 2 + (index / total) * Math.PI * 2;
+    const xPct = (50 + Math.cos(angle) * radiusX).toFixed(2);
+    const yPct = (50 + Math.sin(angle) * radiusY).toFixed(2);
+    const btn = el("button", {
+      type: "button",
+      className: `dial-btn${item.action === "soon" ? " is-soon" : ""}${state.selectedDialDigit === item.digit ? " is-selected" : ""}`,
+      title: `${item.digit}. ${item.label}`,
+      text: item.digit,
+    });
+    btn.dataset.digit = item.digit;
+    btn.style.left = `${xPct}%`;
+    btn.style.top = `${yPct}%`;
+    btn.setAttribute("aria-label", `${item.digit}: ${item.label}`);
+    btn.setAttribute("aria-pressed", state.selectedDialDigit === item.digit ? "true" : "false");
+    btn.addEventListener("click", () => selectPadlockItem(item, { activate: true }));
+    btn.addEventListener("mouseenter", () => {
+      padlockController?.setDigitIndex(index);
+      updatePadlockSelectionCaption(item);
+    });
+    btn.addEventListener("focus", () => {
+      padlockController?.setDigitIndex(index);
+      updatePadlockSelectionCaption(item);
+    });
+    dial.appendChild(btn);
+  });
+
+  const activeItem = PADLOCK_DIAL_ITEMS.find((entry) => entry.digit === state.selectedDialDigit) || PADLOCK_DIAL_ITEMS[0];
+  updatePadlockSelectionCaption(activeItem);
+}
+
 function updateViewVisibility() {
   const unlocked = Boolean(state.sessionToken);
-  $("auth-panel").classList.toggle("hidden", unlocked);
+  const showHub = !unlocked || state.showPadlockHub;
+  $("auth-panel").classList.toggle("hidden", !showHub);
+  $("unlock-card")?.classList.toggle("hidden", unlocked);
+  $("auth-secondary-row")?.classList.toggle("hidden", unlocked);
+  $("padlock-unlocked-bar")?.classList.toggle("hidden", !unlocked);
   $("btn-lock").classList.toggle("hidden", !unlocked);
-  $("prepare-view").classList.toggle("hidden", !unlocked || state.mode !== "prepare");
-  $("crisis-view").classList.toggle("hidden", !unlocked || state.mode !== "crisis");
+  $("prepare-view").classList.toggle("hidden", !unlocked || state.showPadlockHub || state.mode !== "prepare");
+  $("crisis-view").classList.toggle("hidden", !unlocked || state.showPadlockHub || state.mode !== "crisis");
   $("btn-mode-prepare").classList.toggle("active-tab", state.mode === "prepare");
   $("btn-mode-crisis").classList.toggle("active-tab", state.mode === "crisis");
+  padlockController?.setUnlocked(unlocked);
+  padlockController?.setActive(showHub);
 
   if (unlocked) {
     const modeLabel = state.demoMode
@@ -1604,6 +1719,7 @@ async function handleRunDemo() {
     const res = await api("/api/vault/demo", { method: "POST", body: {} });
     state.sessionToken = res.sessionToken;
     state.demoMode = true;
+    state.showPadlockHub = false;
     state.vaultRevision = res.vaultRevision;
     state.lastRecoveryKeyHex = null;
     state.expandedPolicyId = "polisa-zycie-2";
@@ -1677,9 +1793,15 @@ async function handleUnlockVault() {
     const res = await api("/api/vault/unlock", { method: "POST", body });
     state.sessionToken = res.sessionToken;
     state.demoMode = false;
+    state.showPadlockHub = false;
     state.b9Unlocked = Boolean(res.b9Unlocked);
     state.vaultRevision = res.vaultRevision;
     state.lastRecoveryKeyHex = recoveryKeyHex || null;
+    if (state.pendingDialTarget) {
+      state.mode = state.pendingDialTarget.mode || "prepare";
+      if (state.pendingDialTarget.tab) state.activeTab = state.pendingDialTarget.tab;
+      state.pendingDialTarget = null;
+    }
     $("unlock-pass").value = "";
     $("unlock-recovery").value = "";
     setBanner("Sejf został otwarty.");
@@ -1698,6 +1820,8 @@ async function handleLockVault() {
   } finally {
     state.sessionToken = null;
     state.entities = null;
+    state.showPadlockHub = false;
+    state.pendingDialTarget = null;
     state.lastRecoveryKeyHex = null;
     state.expandedPolicyId = null;
     state.showNewPolicyForm = false;
@@ -2438,6 +2562,7 @@ async function loadCrisisTimeline() {
 
 async function switchMode(nextMode) {
   state.mode = nextMode;
+  state.showPadlockHub = false;
   updateViewVisibility();
   if (!state.sessionToken) {
     setBanner("Kliknij najpierw „Zobacz przykład” albo otwórz swój sejf.", "warn");
@@ -2456,6 +2581,50 @@ async function bootstrap() {
   $("btn-init").addEventListener("click", handleInitVault);
   $("btn-unlock").addEventListener("click", handleUnlockVault);
   $("btn-lock").addEventListener("click", handleLockVault);
+  $("brand-home-link")?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    state.showPadlockHub = true;
+    updateViewVisibility();
+    $("padlock-dial")?.querySelector("button")?.focus?.();
+  });
+  $("btn-back-to-vault")?.addEventListener("click", () => {
+    state.showPadlockHub = false;
+    updateViewVisibility();
+  });
+  $("btn-hub-lock")?.addEventListener("click", handleLockVault);
+  $("unlock-pass")?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      handleUnlockVault();
+    }
+  });
+  $("padlock-dial")?.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
+      ev.preventDefault();
+      const idx = PADLOCK_DIAL_ITEMS.findIndex((i) => i.digit === state.selectedDialDigit);
+      const next = PADLOCK_DIAL_ITEMS[(idx + 1) % PADLOCK_DIAL_ITEMS.length];
+      selectPadlockItem(next, { activate: false });
+      document.querySelector(`#padlock-dial .dial-btn[data-digit="${next.digit}"]`)?.focus?.();
+    } else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      const idx = PADLOCK_DIAL_ITEMS.findIndex((i) => i.digit === state.selectedDialDigit);
+      const prev = PADLOCK_DIAL_ITEMS[(idx - 1 + PADLOCK_DIAL_ITEMS.length) % PADLOCK_DIAL_ITEMS.length];
+      selectPadlockItem(prev, { activate: false });
+      document.querySelector(`#padlock-dial .dial-btn[data-digit="${prev.digit}"]`)?.focus?.();
+    } else if (/^[1-9]$/.test(ev.key)) {
+      const item = PADLOCK_DIAL_ITEMS.find((i) => i.digit === ev.key);
+      if (item) {
+        ev.preventDefault();
+        selectPadlockItem(item, { activate: true });
+      }
+    }
+  });
+  padlockController = createPadlockShader($("padlock-canvas"), {
+    initialIndex: 0,
+    unlocked: Boolean(state.sessionToken),
+    active: true,
+  });
+  renderPadlockDial();
 
   for (const btn of document.querySelectorAll(".subnav button[data-tab]")) {
     btn.addEventListener("click", () => switchSubTab(btn.dataset.tab));

@@ -40,6 +40,7 @@ const SESSION_TTL_MS = 15 * 60 * 1000;
 const ASSETS = new Map([
   ["/", ["index.html", "text/html"]],
   ["/app.mjs", ["app.mjs", "text/javascript"]],
+  ["/padlock-shader.mjs", ["padlock-shader.mjs", "text/javascript"]],
   ["/styles.css", ["styles.css", "text/css"]],
   ["/manifest.webmanifest", ["manifest.webmanifest", "application/manifest+json"]],
   ["/sw.js", ["pwa/sw.js", "text/javascript"]],

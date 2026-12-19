@@ -605,3 +605,146 @@ main .actions-row > button:not(.secondary):not(.danger):not(.danger-outline):not
   body { background: #fff; }
   .tile::before { display: none; }
 }
+
+/* ===== Tarcza klodki (shader WebGL + dostepne cyfry 1-9) ===== */
+.padlock-hub {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: .6rem;
+  margin-bottom: 1.15rem;
+}
+.padlock-hub .lead {
+  margin-top: 0;
+  margin-bottom: .35rem;
+}
+.padlock-stage {
+  position: relative;
+  width: min(100%, 340px);
+  aspect-ratio: 320 / 360;
+  margin: .35rem auto;
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid #c9dad6;
+  box-shadow: var(--shadow-lg);
+  background: radial-gradient(circle at 50% 42%, #e6f2ef 0%, #dce8e5 100%);
+}
+#padlock-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#padlock-canvas[data-render-mode="css-fallback"] {
+  background:
+    radial-gradient(circle at 50% 60%, #0a1c24 0 28%, #1f9d80 28.5% 30.5%, #122831 31% 52%, transparent 52.5%),
+    linear-gradient(180deg, #e6f2ef 0%, #d9e7e4 100%);
+}
+.padlock-dial {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  width: 68%;
+  height: 60%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.padlock-dial .dial-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .95rem;
+  font-weight: 800;
+  color: #f4fbf9;
+  background: rgba(15, 38, 48, 0.92);
+  border: 2px solid rgba(135, 206, 188, 0.62);
+  box-shadow: 0 3px 10px rgba(8, 22, 28, 0.34);
+  transition: transform .14s ease, background .14s ease, border-color .14s ease, box-shadow .14s ease;
+}
+.padlock-dial .dial-btn:hover,
+.padlock-dial .dial-btn:focus-visible {
+  transform: translate(-50%, -50%) scale(1.1);
+  background: #136c5b;
+  border-color: #aef0dc;
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(19, 108, 91, 0.28), 0 4px 12px rgba(8, 22, 28, 0.38);
+}
+.padlock-dial .dial-btn.is-selected {
+  background: linear-gradient(180deg, #1ea385, #0f594b);
+  border-color: #e6fff7;
+  box-shadow: 0 0 0 3px rgba(60, 224, 176, 0.36), 0 4px 12px rgba(8, 22, 28, 0.42);
+}
+.padlock-dial .dial-btn.is-soon {
+  border-style: dashed;
+  border-color: #e5b34c;
+  color: #fff3d2;
+  background: rgba(68, 48, 12, 0.92);
+}
+.padlock-dial .dial-btn.is-soon.is-selected,
+.padlock-dial .dial-btn.is-soon:hover,
+.padlock-dial .dial-btn.is-soon:focus-visible {
+  background: #9f6d0f;
+  border-color: #ffe8a6;
+}
+.padlock-selection {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem .6rem;
+  max-width: 560px;
+  padding: .6rem .95rem;
+  border-radius: 999px;
+  background: #eef6f4;
+  border: 1px solid #c6ddd7;
+  color: var(--navy);
+}
+.padlock-selection .small-hint {
+  margin: 0;
+}
+.padlock-unlock-card {
+  max-width: 520px;
+  margin: 0 auto 1.25rem;
+  border-top: 4px solid var(--accent);
+}
+.hero-demo-card {
+  background: linear-gradient(135deg, #e6f2ef, #f4efe0);
+  border-color: #c9e0d9;
+}
+@media (max-width: 420px) {
+  .padlock-stage {
+    width: min(100%, 300px);
+  }
+  .padlock-dial {
+    width: 72%;
+    height: 64%;
+  }
+  .padlock-selection {
+    border-radius: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .padlock-dial .dial-btn {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .padlock-dial .dial-btn.is-selected {
+    outline: 2px solid Highlight;
+  }
+}
+@media print {
+  .padlock-hub,
+  .padlock-stage {
+    display: none !important;
+  }
+}
