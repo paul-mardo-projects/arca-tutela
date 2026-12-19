@@ -11,7 +11,7 @@
 <body>
   <header class="top no-print">
     <div class="frame top-inner">
-      <a class="brand" href="/">Arca Tutela | Rodzinny Sejf</a>
+      <a id="brand-home-link" class="brand" href="#klodka" aria-label="Arca Tutela — ekran główny z kłódką">Arca Tutela | Rodzinny Sejf</a>
       <nav class="mode-bar" aria-label="Główne tryby pracy">
         <button id="btn-mode-prepare" type="button" class="secondary">Moje sprawy</button>
         <button id="btn-mode-crisis" type="button" class="danger">Coś się stało</button>
@@ -27,18 +27,44 @@
     </section>
 
     <section id="auth-panel" class="panel no-print">
-      <h1>Uporządkuj polisy i ważne sprawy swojej rodziny</h1>
-      <p class="lead">Zbierz w jednym bezpiecznym miejscu polisy, oszczędności, ważne dokumenty i proste instrukcje dla bliskich na trudny czas.</p>
+      <div class="padlock-hub">
+        <h1>Uporządkuj polisy i ważne sprawy swojej rodziny</h1>
+        <p class="lead">Wybierz cyfrę na tarczy kłódki, aby wskazać sekcję sejfu, albo wpisz hasło bezpośrednio pod kłódką.</p>
 
-      <div class="hero-demo">
-        <div>
-          <strong>Chcesz najpierw tylko zobaczyć, jak to działa?</strong>
-          <p class="small-hint">Otwórz gotowy przykład z wypełnionymi polisami i podpowiedziami — bez podawania swoich danych.</p>
+        <div class="padlock-stage">
+          <canvas id="padlock-canvas" width="320" height="360" aria-hidden="true"></canvas>
+          <div id="padlock-dial" class="padlock-dial" role="group" aria-label="Tarcza kłódki — wybierz sekcję lub funkcję"></div>
         </div>
-        <button id="btn-demo-hero" type="button" class="secondary">Otwórz przykładowy sejf</button>
+
+        <div id="padlock-selection" class="padlock-selection" aria-live="polite"></div>
+
+        <div id="padlock-unlocked-bar" class="actions-row hidden">
+          <button id="btn-back-to-vault" type="button">Wróć do otwartego sejfu</button>
+          <button id="btn-hub-lock" type="button" class="secondary">Zamknij sejf</button>
+        </div>
       </div>
 
-      <div class="grid-2">
+      <div id="unlock-card" class="panel padlock-unlock-card">
+        <h2>Otwórz swój sejf</h2>
+        <label>Hasło sejfu
+          <input id="unlock-pass" type="password" autocomplete="current-password" placeholder="Wpisz hasło do sejfu">
+        </label>
+        <label class="inline-check">
+          <input id="unlock-b9" type="checkbox">
+          <span>Pokaż też dane medyczne (np. grupa krwi, karta do portfela)</span>
+        </label>
+        <details class="tech-details">
+          <summary>Nie pamiętasz hasła? Otwórz kluczem zapasowym</summary>
+          <label style="margin-top:.6rem;">Klucz zapasowy (64 znaki)
+            <input id="unlock-recovery" type="text" placeholder="Wklej zapisany klucz odzyskiwania">
+          </label>
+        </details>
+        <div class="actions-row">
+          <button id="btn-unlock" type="button">Otwórz sejf</button>
+        </div>
+      </div>
+
+      <div id="auth-secondary-row" class="grid-2">
         <div class="panel">
           <h2>Załóż nowy sejf</h2>
           <p class="small-hint">Użyjesz go po raz pierwszy na tym komputerze. Dostaniesz też zapasowy klucz odzyskiwania do wydruku.</p>
@@ -51,23 +77,11 @@
           <div id="recovery-output" class="alert warn hidden"></div>
         </div>
 
-        <div class="panel">
-          <h2>Otwórz swój sejf</h2>
-          <label>Hasło sejfu
-            <input id="unlock-pass" type="password" autocomplete="current-password" placeholder="Wpisz hasło do sejfu">
-          </label>
-          <label class="inline-check">
-            <input id="unlock-b9" type="checkbox">
-            <span>Pokaż też dane medyczne (np. grupa krwi, karta do portfela)</span>
-          </label>
-          <details class="tech-details">
-            <summary>Nie pamiętasz hasła? Otwórz kluczem zapasowym</summary>
-            <label style="margin-top:.6rem;">Klucz zapasowy (64 znaki)
-              <input id="unlock-recovery" type="text" placeholder="Wklej zapisany klucz odzyskiwania">
-            </label>
-          </details>
+        <div class="panel hero-demo-card">
+          <h2>Chcesz najpierw tylko zobaczyć, jak to działa?</h2>
+          <p class="small-hint">Otwórz gotowy przykład z wypełnionymi polisami i podpowiedziami — bez podawania swoich danych.</p>
           <div class="actions-row">
-            <button id="btn-unlock" type="button">Otwórz sejf</button>
+            <button id="btn-demo-hero" type="button" class="secondary">Otwórz przykładowy sejf</button>
           </div>
         </div>
       </div>

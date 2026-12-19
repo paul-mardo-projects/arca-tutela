@@ -1,8 +1,9 @@
 const PREFIX = "arca-tutela-public-shell-";
-const CACHE = PREFIX + "v1";
+const CACHE = PREFIX + "v2";
 const PUBLIC_SHELL = new Set([
   "/",
   "/app.mjs",
+  "/padlock-shader.mjs",
   "/styles.css",
   "/manifest.webmanifest",
   "/pwa/register.mjs",
